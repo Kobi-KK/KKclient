@@ -434,8 +434,8 @@ class App(ctk.CTk):
         x = (sw - 860)//2; y = (sh - 520)//2
         self.geometry(f"860x520+{x}+{y}")
 
-        self.BG = "#0f0f12"; self.PANEL = "#17171c"; self.ACCENT = "#6c5ce7"
-        self.TEXT = "#e6e6ea"; self.MUTED = "#8a8a94"
+        self.FONT = "Minecraft" if "Minecraft" in [f for f in __import__("tkinter").font.families()] else "Minecraft"
+        self.TEXT = "#ffffff"; self.MUTED = "#aaaaaa"
         self.configure(fg_color=self.BG)
 
         self.game_dir = game_dir_default()
@@ -454,12 +454,12 @@ class App(ctk.CTk):
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
-        logo = ctk.CTkLabel(self.sidebar, text="KKclient", font=("Segoe UI", 22, "bold"), text_color=self.ACCENT)
+        logo = ctk.CTkLabel(self.sidebar, text="KKclient", font=("Minecraft", 22, "bold"), text_color=self.ACCENT)
         logo.pack(pady=(30, 20))
 
         for name in ["Play", "Settings", "Console"]:
             b = ctk.CTkButton(self.sidebar, text=name, fg_color="transparent", hover_color="#22222a",
-                               text_color=self.TEXT, font=("Segoe UI", 14), height=40,
+                               text_color=self.TEXT, font=("Minecraft", 14), height=40,
                                corner_radius=8, command=lambda n=name: self.show_page(n))
             b.pack(fill="x", padx=16, pady=4)
 
@@ -482,32 +482,32 @@ class App(ctk.CTk):
 
     def _play_page(self):
         f = ctk.CTkFrame(self.content, fg_color=self.BG)
-        ctk.CTkLabel(f, text="Minecraft 1.8.9", font=("Segoe UI", 28, "bold"), text_color=self.TEXT).pack(pady=(60, 10))
+        ctk.CTkLabel(f, text="Minecraft 1.8.9", font=("Minecraft", 28, "bold"), text_color=self.TEXT).pack(pady=(60, 10))
         self.username_entry = ctk.CTkEntry(f, placeholder_text="Username", width=320, height=40,
                                           fg_color=self.PANEL, border_color=self.ACCENT, text_color=self.TEXT)
         self.username_entry.pack(pady=10)
         self.play_btn = ctk.CTkButton(f, text="PLAY", width=320, height=56, fg_color=self.ACCENT,
-                                      hover_color="#5a4bd1", font=("Segoe UI", 18, "bold"),
+                                      hover_color="#5a4bd1", font=("Minecraft", 18, "bold"),
                                       corner_radius=12, command=self.on_play)
         self.play_btn.pack(pady=20)
         self.progress = ctk.CTkProgressBar(f, width=400, progress_color=self.ACCENT)
         self.progress.pack(pady=10)
         self.progress.set(0)
-        self.status_label = ctk.CTkLabel(f, text="Ready", font=("Segoe UI", 12), text_color=self.MUTED)
+        self.status_label = ctk.CTkLabel(f, text="Ready", font=("Minecraft", 12), text_color=self.MUTED)
         self.status_label.pack()
         return f
 
     def _settings_page(self):
         f = ctk.CTkFrame(self.content, fg_color=self.BG)
-        ctk.CTkLabel(f, text="Settings", font=("Segoe UI", 22, "bold"), text_color=self.TEXT).pack(pady=(30, 20), anchor="w", padx=30)
+        ctk.CTkLabel(f, text="Settings", font=("Minecraft", 22, "bold"), text_color=self.TEXT).pack(pady=(30, 20), anchor="w", padx=30)
 
         # RAM
-        ctk.CTkLabel(f, text="RAM (GB)", text_color=self.MUTED, font=("Segoe UI", 12)).pack(anchor="w", padx=30)
+        ctk.CTkLabel(f, text="RAM (GB)", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
         self.ram_slider = ctk.CTkSlider(f, from_=1, to=8, number_of_steps=7, width=400)
         self.ram_slider.pack(anchor="w", padx=30, pady=(0, 16))
 
         # Java
-        ctk.CTkLabel(f, text="Java path", text_color=self.MUTED, font=("Segoe UI", 12)).pack(anchor="w", padx=30)
+        ctk.CTkLabel(f, text="Java path", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
         row = ctk.CTkFrame(f, fg_color="transparent")
         row.pack(fill="x", padx=30, pady=(0, 16))
         self.java_entry = ctk.CTkEntry(row, width=320, fg_color=self.PANEL, text_color=self.TEXT)
@@ -515,7 +515,7 @@ class App(ctk.CTk):
         ctk.CTkButton(row, text="Browse", width=80, fg_color=self.ACCENT, command=self.browse_java).pack(side="left", padx=8)
 
         # game dir
-        ctk.CTkLabel(f, text="Game directory", text_color=self.MUTED, font=("Segoe UI", 12)).pack(anchor="w", padx=30)
+        ctk.CTkLabel(f, text="Game directory", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
         self.gamedir_entry = ctk.CTkEntry(f, width=400, fg_color=self.PANEL, text_color=self.TEXT)
         self.gamedir_entry.pack(anchor="w", padx=30, pady=(0, 16))
 
@@ -528,7 +528,7 @@ class App(ctk.CTk):
 
     def _console_page(self):
         f = ctk.CTkFrame(self.content, fg_color=self.BG)
-        ctk.CTkLabel(f, text="Console", font=("Segoe UI", 22, "bold"), text_color=self.TEXT).pack(pady=(20, 10), anchor="w", padx=20)
+        ctk.CTkLabel(f, text="Console", font=("Minecraft", 22, "bold"), text_color=self.TEXT).pack(pady=(20, 10), anchor="w", padx=20)
         self.console = ctk.CTkTextbox(f, fg_color=self.PANEL, text_color=self.TEXT, font=("Consolas", 11))
         self.console.pack(fill="both", expand=True, padx=20, pady=(0, 20))
         self.console.configure(state="disabled")
