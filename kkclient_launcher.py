@@ -136,7 +136,37 @@ def download_file(url, dest, expected_sha1=None, retries=3):
 
 # ----------------------------- Manifest steps -----------------------------
 
-GITHUB_REPO = "Kobi-KK/KKclient"
+FORGE_VERSION = "1.8.9-11.15.1.2318"
+
+def install_forge(game_dir, log, java):
+    # check if already installed
+    versions_dir = os.path.join(game_dir, "versions")
+    forge_dir_name = None
+    if os.path.isdir(versions_dir):
+        for d in os.listdir(versions_dir):
+            if d.startswith("1.8.9") and "forge" in d.lower():
+                forge_dir_name = d
+                break
+    if forge_dir_name:
+        log(f"Forge already installed: {forge_dir_name}")
+        return forge_dir_name
+    log("Downloading Forge installer...")
+    url = f"https://maven.minecraftforge.net/net/minecraftforge/forge/{FORGE_VERSION}/forge-{FORGE_VERSION}-installer.jar"
+    inst = os.path.join(game_dir, "forge-installer.jar")
+    download_file(url, inst)
+    log("Running Forge installer (client)...")
+    subprocess.run([java, "-jar", inst, "--installClient", game_dir], cwd=game_dir, check=True)
+    # find installed version
+    for d in os.listdir(versions_dir):
+        if d.startswith("1.8.9") and "forge" in d.lower():
+            forge_dir_name = d
+            break
+    log(f"Forge installed: {forge_dir_name}")
+    try:
+        os.remove(inst)
+    except Exception:
+        pass
+    return forge_dir_name
 
 def install_client_mod(game_dir, log):
     try:
@@ -597,6 +627,15 @@ class App(ctk.CTk):
 
             self.status("Updating KKclient mod...")
             install_client_mod(self.game_dir, self.log)
+
+            self.status("Installing Forge...")
+            forge_name = install_forge(self.game_dir, self.log, java)
+            if forge_name:
+                vjson_path = os.path.join(self.game_dir, "versions", forge_name, forge_name + ".json")
+                if os.path.exists(vjson_path):
+                    with open(vjson_path, "r", encoding="utf-8") as f:
+                        vjson = json.load(f)
+                    self.log("Using Forge version JSON")
 
             self.status("Launching...")
             cmd = build_command(self.game_dir, vjson, self.cfg)
