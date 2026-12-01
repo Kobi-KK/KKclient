@@ -1,0 +1,6 @@
+*.class
+build/
+.gradle/
+run/
+*.log
+out/
