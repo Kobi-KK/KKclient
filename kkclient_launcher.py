@@ -136,7 +136,30 @@ def download_file(url, dest, expected_sha1=None, retries=3):
 
 # ----------------------------- Manifest steps -----------------------------
 
-MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+GITHUB_REPO = "Kobi-KK/KKclient"
+
+def install_client_mod(game_dir, log):
+    try:
+        api = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+        r = requests.get(api, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        asset = None
+        for a in data.get("assets", []):
+            if a.get("name", "").endswith(".jar"):
+                asset = a
+                break
+        if not asset:
+            log("No client jar found in latest release; skipping mod install")
+            return
+        mods_dir = os.path.join(game_dir, "mods")
+        os.makedirs(mods_dir, exist_ok=True)
+        dest = os.path.join(mods_dir, asset["name"])
+        log(f"Downloading client mod {asset['name']}...")
+        download_file(asset["browser_download_url"], dest)
+        log("Client mod installed to mods/")
+    except Exception as e:
+        log(f"Client mod download skipped: {e}")
 ASSET_BASE = "https://resources.download.minecraft.net"
 
 def find_version_entry():
@@ -571,6 +594,9 @@ class App(ctk.CTk):
                 self.status(f"{label} {d}/{t}...")
                 self.set_progress(d / max(t, 1))
             install_assets(self.game_dir, vjson, self.log, asset_progress)
+
+            self.status("Updating KKclient mod...")
+            install_client_mod(self.game_dir, self.log)
 
             self.status("Launching...")
             cmd = build_command(self.game_dir, vjson, self.cfg)

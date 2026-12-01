@@ -1,4 +1,4 @@
-name: Build KKclient
+name: Build and Release KKclient
 
 on:
   push:
@@ -21,8 +21,17 @@ jobs:
           gradle-version: '2.14'
       - name: Build
         run: gradle build
-      - name: Upload jar
+      - name: Upload jar artifact
         uses: actions/upload-artifact@v4
         with:
           name: KKclient-jar
           path: build/libs/*.jar
+      - name: Create/Update latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: KKclient (latest)
+          prerelease: true
+          files: build/libs/*.jar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
