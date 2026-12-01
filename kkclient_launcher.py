@@ -452,18 +452,19 @@ class App(ctk.CTk):
 
     def _build_ui(self):
         # sidebar
-        self.sidebar = ctk.CTkFrame(self, width=200, fg_color=self.PANEL, corner_radius=0)
+        self.sidebar = ctk.CTkFrame(self, width=220, fg_color=self.PANEL, corner_radius=0, border_width=0)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
-        logo = ctk.CTkLabel(self.sidebar, text="KKclient", font=("Minecraft", 22, "bold"), text_color=self.ACCENT)
-        logo.pack(pady=(30, 20))
+        logo = ctk.CTkLabel(self.sidebar, text="KKclient", font=("Minecraft", 26, "bold"), text_color=self.ACCENT)
+        logo.pack(pady=(40, 30))
 
         for name in ["Play", "Settings", "Console"]:
-            b = ctk.CTkButton(self.sidebar, text=name, fg_color="transparent", hover_color="#22222a",
-                               text_color=self.TEXT, font=("Minecraft", 14), height=40,
-                               corner_radius=8, command=lambda n=name: self.show_page(n))
-            b.pack(fill="x", padx=16, pady=4)
+            b = ctk.CTkButton(self.sidebar, text=name, fg_color="transparent", hover_color="#2a2a2a",
+                               text_color=self.TEXT, font=("Minecraft", 15), height=44,
+                               corner_radius=12, border_width=1, border_color="#333333",
+                               command=lambda n=name: self.show_page(n))
+            b.pack(fill="x", padx=20, pady=6)
 
         # content
         self.content = ctk.CTkFrame(self, fg_color=self.BG, corner_radius=0)
