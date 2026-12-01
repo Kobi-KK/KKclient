@@ -434,6 +434,8 @@ class App(ctk.CTk):
         x = (sw - 860)//2; y = (sh - 520)//2
         self.geometry(f"860x520+{x}+{y}")
 
+        self.BG = "#000000"; self.PANEL = "#1a1a1a"; self.ACCENT = "#ffffff"
+        self.TEXT = "#ffffff"; self.MUTED = "#aaaaaa"
         self.FONT = "Minecraft" if "Minecraft" in [f for f in __import__("tkinter").font.families()] else "Minecraft"
         self.TEXT = "#ffffff"; self.MUTED = "#aaaaaa"
         self.configure(fg_color=self.BG)
