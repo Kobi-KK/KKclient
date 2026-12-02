@@ -1,37 +1,38 @@
-name: Build and Release KKclient
+name: Build KKclient
 
 on:
   push:
     branches: [ main, master ]
+  pull_request:
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up JDK 8
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Gradle itself runs on JDK 17 (required by Loom). The Java 8
+      # toolchain used to compile the mod is provisioned automatically.
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '8'
+          java-version: '17'
           distribution: 'temurin'
+
       - name: Set up Gradle
-        uses: gradle/gradle-build-action@v3
-        with:
-          gradle-version: '2.14'
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Build
-        run: gradle build
-      - name: Upload jar artifact
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
           name: KKclient-jar
-          path: build/libs/*.jar
-      - name: Create/Update latest release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: KKclient (latest)
-          prerelease: true
-          files: build/libs/*.jar
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: client/build/libs/*.jar
+          if-no-files-found: error

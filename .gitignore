@@ -1,6 +1,26 @@
-*.class
+# Build output
 build/
-.gradle/
-run/
-*.log
 out/
+*.class
+*.jar
+!client/gradle/wrapper/gradle-wrapper.jar
+
+# Gradle / IDE
+.gradle/
+.idea/
+*.iml
+.vscode/
+
+# Minecraft game directory (never commit)
+run/
+.kkclient/
+.minecraft/
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs / temp
+*.log
+*.tmp
+.DS_Store

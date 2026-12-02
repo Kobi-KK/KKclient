@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.7",
+  "package": "${basePackage}.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "mixins.${modid}.refmap.json",
+  "client": [],
+  "server": []
+}
