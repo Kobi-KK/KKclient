@@ -1,5 +1,9 @@
 package com.kkclient;
 
+import com.kkclient.hud.HudOverlay;
+import com.kkclient.hud.MotionBlur;
+import com.kkclient.module.ModuleManager;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -16,26 +20,31 @@ import org.apache.logging.log4j.Logger;
         modid = KKClient.MODID,
         name = KKClient.NAME,
         version = KKClient.VERSION,
+        clientSideOnly = true,
         acceptedMinecraftVersions = "[1.8.9]"
 )
 public class KKClient {
 
     public static final String MODID = "kkclient";
     public static final String NAME = "KKclient";
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.4.0";
 
     private static Logger logger;
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         logger = event.getModLog();
+        ModuleManager.load(event.getModConfigurationDirectory());
+        MinecraftForge.EVENT_BUS.register(new ClientEvents());
+        MinecraftForge.EVENT_BUS.register(new HudOverlay());
+        MinecraftForge.EVENT_BUS.register(new MotionBlur());
         logger.info("KKclient {} loaded", VERSION);
         System.out.println("[KKclient] KKclient " + VERSION + " loaded");
     }
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
-        logger.info("KKclient initialized");
+        logger.info("KKclient initialized ({} modules)", ModuleManager.all().size());
     }
 
     public static Logger getLogger() {
