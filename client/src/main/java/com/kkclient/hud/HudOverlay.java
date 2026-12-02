@@ -114,7 +114,7 @@ public final class HudOverlay {
         if (mc.getCurrentServerData() == null) {
             return "--";
         }
-        int ping = mc.getCurrentServerData().pingToServer;
+        long ping = mc.getCurrentServerData().pingToServer;
         return ping <= 0 ? "..." : (ping + " ms");
     }
 
