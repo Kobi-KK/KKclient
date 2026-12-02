@@ -36,7 +36,93 @@ DEFAULT_CONFIG = {
     "close_on_start": False,
     "channel": "nightly",
     "launch_vanilla": False,
+    "fancy_menu": True,
+    "mods_enabled": {},
 }
+
+# Curated 1.8.9 mod list shown in the launcher. Entries with a Modrinth slug
+# are installed automatically; the rest are UI previews for now.
+MOD_CATALOG = [
+    # ---- Performance (auto-install) ----
+    {"id": "entityculling", "name": "EntityCulling", "author": "tr7zw", "category": "Performance",
+     "slug": "entityculling", "default": False,
+     "desc": "Skips rendering hidden entities. Bundles its own Mixin runtime, so it is off by default."},
+    {"id": "fps-reducer", "name": "FPS Reducer", "author": "bre2el", "category": "Performance",
+     "slug": "fps-reducer", "default": True,
+     "desc": "Lowers FPS while the game is idle or unfocused to save CPU and GPU time."},
+    {"id": "foamfix", "name": "FoamFix", "author": "asie", "category": "Performance",
+     "slug": "foamfix", "default": True,
+     "desc": "Reduces memory usage and speeds up world loading. Great for low-RAM PCs."},
+    {"id": "menufpsunlocker", "name": "MenuFPSUnlocker", "author": "Polyfrost", "category": "Performance",
+     "slug": "menufpsunlocker", "default": False,
+     "desc": "Uncaps the main-menu frame rate. Bundles its own Mixin runtime, off by default."},
+    {"id": "noparticles-fps", "name": "NoParticles", "author": "community", "category": "Performance",
+     "slug": "noparticles-fps", "default": False,
+     "desc": "Removes particles for maximum FPS. Toggle in-game with P."},
+    {"id": "purescale", "name": "Purescale", "author": "Polyfrost", "category": "Performance",
+     "slug": "purescale", "default": True,
+     "desc": "GPU upscaling for weaker hardware. Small download, no Mixin runtime."},
+    {"id": "patcher", "name": "PolyPatcher", "author": "Polyfrost", "category": "Performance",
+     "slug": "patcher", "default": False,
+     "desc": "Vanilla bug fixes, QoL and performance patches (large download)."},
+    {"id": "hitbox", "name": "PolyHitbox", "author": "Polyfrost", "category": "Performance",
+     "slug": "hitbox", "default": False,
+     "desc": "Custom hitboxes and small performance/utility tweaks."},
+
+    # ---- Quality of life (UI preview) ----
+    {"id": "optifine", "name": "OptiFine", "author": "sp614x", "category": "Quality of Life",
+     "slug": None, "default": False,
+     "desc": "FPS boost, shaders, zoom and connected textures."},
+    {"id": "betterfps", "name": "BetterFPS", "author": "Guichaguri", "category": "Quality of Life",
+     "slug": None, "default": False,
+     "desc": "Algorithm tweaks and fast math to improve frame rate."},
+    {"id": "fivezig", "name": "5zig Reborn", "author": "5zig", "category": "Quality of Life",
+     "slug": None, "default": False,
+     "desc": "Custom HUD, server stats and client customization."},
+    {"id": "chattriggers", "name": "ChatTriggers", "author": "ChatTriggers", "category": "Quality of Life",
+     "slug": None, "default": False,
+     "desc": "JavaScript modules for chat, HUD and automation."},
+    {"id": "perspective", "name": "Perspective Mod", "author": "Canelex", "category": "Quality of Life",
+     "slug": None, "default": False,
+     "desc": "Free-look third-person camera without moving your character."},
+
+    # ---- HUD & PvP (UI preview) ----
+    {"id": "togglesprint", "name": "ToggleSprint", "author": "OrangeMarshall", "category": "HUD & PvP",
+     "slug": None, "default": False,
+     "desc": "Sprint and sneak toggles with a clean on-screen indicator."},
+    {"id": "keystrokes", "name": "Keystrokes", "author": "community", "category": "HUD & PvP",
+     "slug": None, "default": False,
+     "desc": "On-screen WASD, CPS and reach HUD for PvP."},
+    {"id": "oldanimations", "name": "Old Animations", "author": "community", "category": "HUD & PvP",
+     "slug": None, "default": False,
+     "desc": "Restores 1.7 blocking and swing animations."},
+    {"id": "neu", "name": "NotEnoughUpdates", "author": "Moulberry", "category": "HUD & PvP",
+     "slug": None, "default": False,
+     "desc": "SkyBlock item list, auction helper and overlays."},
+    {"id": "sba", "name": "SkyblockAddons", "author": "Biscuit", "category": "HUD & PvP",
+     "slug": None, "default": False,
+     "desc": "SkyBlock quality-of-life alerts and HUD elements."},
+]
+
+MODRINTH_API = "https://api.modrinth.com/v2"
+MOJANG_UA = "KKclient-launcher/0.3.0 (https://github.com/Kobi-KK/KKclient)"
+
+CLIENT_CONFIG_NAME = "kkclient.properties"
+
+
+def write_client_config(game_dir, cfg):
+    """Writes the settings the client mod reads at boot."""
+    try:
+        config_dir = os.path.join(game_dir, "config")
+        os.makedirs(config_dir, exist_ok=True)
+        fancy = cfg.get("fancy_menu", True)
+        with open(os.path.join(config_dir, CLIENT_CONFIG_NAME), "w", encoding="utf-8") as f:
+            f.write("# KKclient settings (written by the launcher)\n")
+            f.write("fancyMenu=%s\n" % ("true" if fancy else "false"))
+        return True
+    except Exception:
+        return False
+
 
 def load_config(game_dir):
     p = config_path(game_dir)
@@ -474,6 +560,120 @@ def install_client_mod(game_dir, channel, log, progress_cb=None):
     return target
 
 
+# ----------------------------- Mods (Modrinth) -----------------------------
+
+def modrinth_get(path, params=None, timeout=30):
+    r = SESSION.get(MODRINTH_API + path, params=params, timeout=timeout,
+                    headers={"User-Agent": MOJANG_UA})
+    r.raise_for_status()
+    return r.json()
+
+
+def modrinth_latest(slug, mcversion="1.8.9", loader="forge"):
+    """Newest compatible version dict for a Modrinth project, or None."""
+    versions = modrinth_get(f"/project/{slug}/version", params={
+        "game_versions": json.dumps([mcversion]),
+        "loaders": json.dumps([loader]),
+    })
+    if not versions:
+        return None
+    for v in versions:
+        if v.get("version_type") == "release":
+            return v
+    return versions[0]
+
+
+def mods_state_path(game_dir):
+    return os.path.join(game_dir, "mods", ".kkclient-mods.json")
+
+
+def load_mods_state(game_dir):
+    try:
+        with open(mods_state_path(game_dir), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_mods_state(game_dir, state):
+    try:
+        os.makedirs(os.path.join(game_dir, "mods"), exist_ok=True)
+        with open(mods_state_path(game_dir), "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except Exception:
+        pass
+
+
+def install_performance_mods(game_dir, enabled_ids, log, progress_cb=None):
+    """Download the enabled Modrinth mods into mods/ and remove disabled ones.
+
+    Never raises for a single failed mod: a bad download should not stop the
+    game from launching.
+    """
+    catalog = {m["id"]: m for m in MOD_CATALOG}
+    mods_dir = os.path.join(game_dir, "mods")
+    os.makedirs(mods_dir, exist_ok=True)
+    state = load_mods_state(game_dir)
+    enabled = [m for m in enabled_ids if catalog.get(m, {}).get("slug")]
+    total = max(len(enabled), 1)
+
+    for index, mod_id in enumerate(enabled):
+        mod = catalog[mod_id]
+        if progress_cb:
+            progress_cb(index / total, f"Mods: {mod['name']}...")
+        try:
+            version = modrinth_latest(mod["slug"])
+            if not version:
+                log(f"No 1.8.9 Forge build for {mod['name']} - skipped")
+                continue
+            files = version.get("files") or []
+            if not files:
+                log(f"{mod['name']}: no download file - skipped")
+                continue
+            best = next((x for x in files if x.get("primary")), files[0])
+            filename = best.get("filename") or f"{mod['slug']}.jar"
+            dest = os.path.join(mods_dir, filename)
+            previous = state.get(mod_id) or {}
+
+            if previous.get("version") == version.get("version_number") and os.path.exists(dest):
+                log(f"{mod['name']} {version.get('version_number')} already installed")
+                continue
+
+            old_file = previous.get("file")
+            if old_file and old_file != filename:
+                old_path = os.path.join(mods_dir, old_file)
+                if os.path.exists(old_path):
+                    try:
+                        os.remove(old_path)
+                    except Exception:
+                        pass
+
+            sha1 = (best.get("hashes") or {}).get("sha1")
+            download_file(best["url"], dest, expected_sha1=sha1)
+            state[mod_id] = {"version": version.get("version_number"), "file": filename}
+            log(f"Installed {mod['name']} {version.get('version_number')}")
+        except Exception as e:
+            log(f"{mod['name']} install failed: {e}")
+
+    enabled_set = set(enabled)
+    for mod_id, info in list(state.items()):
+        if mod_id in enabled_set:
+            continue
+        old_path = os.path.join(mods_dir, info.get("file", ""))
+        if info.get("file") and os.path.exists(old_path):
+            try:
+                os.remove(old_path)
+            except Exception:
+                pass
+        state.pop(mod_id, None)
+
+    save_mods_state(game_dir, state)
+    if progress_cb:
+        progress_cb(1.0, "Mods ready")
+    log(f"Performance mods: {len(enabled)} enabled")
+
+
 def merge_version_json(parent, child):
     merged = dict(parent)
     for k, v in child.items():
@@ -766,6 +966,9 @@ class App(ctk.CTk):
         self.process = None
         self._java_map = {}
         self._client_version = None
+        self._mods_state = self._resolve_mods_state()
+        self._mod_vars = {}
+        self._mod_switches = {}
 
         self._build_ui()
         self._load_settings_ui()
@@ -927,16 +1130,92 @@ class App(ctk.CTk):
 
     def _mods_page(self):
         page = ctk.CTkFrame(self.content, fg_color=self.BG)
-        wrap = ctk.CTkFrame(page, fg_color="transparent")
-        wrap.pack(fill="both", expand=True, padx=34, pady=26)
-        card = ctk.CTkFrame(wrap, fg_color=self.SURFACE, corner_radius=14,
-                            border_width=1, border_color=self.BORDER)
-        card.pack(fill="x")
-        ctk.CTkLabel(card, text="Mods", font=(FONT, 24, "bold"),
-                     text_color=self.TEXT).pack(anchor="w", padx=24, pady=(22, 6))
-        ctk.CTkLabel(card, text="Mod manager coming soon. KKclient loads from the mods folder.",
-                     font=(FONT, 12), text_color=self.MUTED).pack(anchor="w", padx=26, pady=(0, 24))
+
+        header = ctk.CTkFrame(page, fg_color="transparent")
+        header.pack(fill="x", padx=24, pady=(20, 6))
+        ctk.CTkLabel(header, text="Mods", font=(FONT, 22, "bold"),
+                     text_color=self.TEXT).pack(side="left")
+        ctk.CTkLabel(header, text="1.8.9 Forge", font=(FONT, 11),
+                     text_color=self.MUTED).pack(side="right")
+
+        banner = ctk.CTkFrame(page, fg_color=self.SURFACE, corner_radius=12,
+                              border_width=1, border_color=self.BORDER)
+        banner.pack(fill="x", padx=24, pady=(0, 8))
+        ctk.CTkLabel(banner, text="Performance pack", font=(FONT, 13, "bold"),
+                     text_color=self.TEXT).pack(anchor="w", padx=16, pady=(12, 2))
+        self.mods_summary = ctk.CTkLabel(
+            banner,
+            text="",
+            font=(FONT, 11), text_color=self.MUTED,
+            anchor="w", justify="left", wraplength=760)
+        self.mods_summary.pack(anchor="w", padx=16, pady=(0, 12))
+
+        scroll = ctk.CTkScrollableFrame(page, fg_color=self.BG)
+        scroll.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+
+        current_category = None
+        for mod in MOD_CATALOG:
+            if mod["category"] != current_category:
+                current_category = mod["category"]
+                sec = ctk.CTkFrame(scroll, fg_color="transparent")
+                sec.pack(fill="x", padx=4, pady=(14, 4))
+                ctk.CTkLabel(sec, text=current_category.upper(), font=(FONT, 10, "bold"),
+                             text_color=self.MUTED).pack(side="left")
+                count = sum(1 for m in MOD_CATALOG if m["category"] == current_category)
+                ctk.CTkLabel(sec, text=f"{count} mods", font=(FONT, 10),
+                             text_color=self.MUTED).pack(side="right")
+
+            row = ctk.CTkFrame(scroll, fg_color=self.SURFACE, corner_radius=12,
+                               border_width=1, border_color=self.BORDER)
+            row.pack(fill="x", pady=4)
+            row.grid_columnconfigure(0, weight=1)
+
+            info = ctk.CTkFrame(row, fg_color="transparent")
+            info.grid(row=0, column=0, sticky="w", padx=16, pady=10)
+
+            top = ctk.CTkFrame(info, fg_color="transparent")
+            top.pack(anchor="w")
+            ctk.CTkLabel(top, text=mod["name"], font=(FONT, 13, "bold"),
+                         text_color=self.TEXT).pack(side="left")
+            auto = bool(mod.get("slug"))
+            ctk.CTkLabel(top, text=("AUTO" if auto else "SOON"),
+                         font=(FONT, 9, "bold"),
+                         text_color=("#050505" if auto else self.MUTED),
+                         fg_color=("#ffffff" if auto else self.SURFACE_2),
+                         corner_radius=5).pack(side="left", padx=(8, 6))
+            ctk.CTkLabel(top, text=f"by {mod['author']}", font=(FONT, 10),
+                         text_color=self.MUTED).pack(side="left")
+
+            ctk.CTkLabel(info, text=mod["desc"], font=(FONT, 11),
+                         text_color=self.MUTED, anchor="w", justify="left",
+                         wraplength=560).pack(anchor="w", pady=(3, 0))
+
+            switch = ctk.CTkSwitch(row, text="", width=44,
+                                   progress_color="#ffffff", button_color="#ffffff",
+                                   button_hover_color=self.ACCENT_HOVER,
+                                   fg_color=self.SURFACE_2,
+                                   command=lambda k=mod["id"]: self._on_mod_toggle(k, self._mod_switches[k]))
+            switch.grid(row=0, column=1, padx=(8, 18))
+            self._mod_switches[mod["id"]] = switch
+            if self._mods_state.get(mod["id"]):
+                switch.select()
+            if not auto:
+                switch.configure(state="disabled")
+
+        self._refresh_mods_summary()
         return page
+
+    def _refresh_mods_summary(self):
+        auto = [m for m in MOD_CATALOG if m.get("slug")]
+        on = [m for m in auto if self._mods_state.get(m["id"], m.get("default", False))]
+        names = ", ".join(m["name"] for m in on) if on else "none"
+        text = (f"{len(on)} of {len(auto)} performance mods enabled.\n"
+                f"Selected: {names}.\n"
+                "Enabled mods download automatically from Modrinth the next time you press Play. "
+                "UI-preview entries are shown for now and are not installed yet.")
+        if getattr(self, "mods_summary", None):
+            self.mods_summary.configure(text=text)
+
 
     def _settings_page(self):
         page = ctk.CTkFrame(self.content, fg_color=self.BG)
@@ -1017,7 +1296,13 @@ class App(ctk.CTk):
         self.vanilla_toggle = ctk.CTkSwitch(launcher, text="Launch vanilla 1.8.9 (debug)",
                                             progress_color="#ffffff", text_color=self.TEXT,
                                             font=(FONT, 12))
-        self.vanilla_toggle.pack(anchor="w", padx=20, pady=(0, 20))
+        self.vanilla_toggle.pack(anchor="w", padx=20, pady=(0, 12))
+
+        self.fancy_toggle = ctk.CTkSwitch(
+            launcher, text="Fancy main menu (custom KKclient title screen)",
+            progress_color="#ffffff", text_color=self.TEXT, font=(FONT, 12),
+            command=self._on_fancy_toggle)
+        self.fancy_toggle.pack(anchor="w", padx=20, pady=(0, 20))
 
         ctk.CTkButton(scroll, text="Save settings", fg_color="#ffffff", text_color="#050505",
                       hover_color=self.ACCENT_HOVER, font=(FONT, 13, "bold"),
@@ -1048,11 +1333,43 @@ class App(ctk.CTk):
         return page
 
     # ------------------------------------------------------------------ live helpers
+    def _resolve_mods_state(self):
+        saved = self.cfg.get("mods_enabled") or {}
+        state = {}
+        for mod in MOD_CATALOG:
+            state[mod["id"]] = bool(saved.get(mod["id"], mod.get("default", False)))
+        return state
+
+    def _on_mod_toggle(self, mod_id, var):
+        self._mods_state[mod_id] = bool(var.get())
+        try:
+            cfg = load_config(self.game_dir)
+            cfg["mods_enabled"] = dict(self._mods_state)
+            save_config(self.game_dir, cfg)
+            self.cfg["mods_enabled"] = dict(self._mods_state)
+            self.status("Mods updated")
+        except Exception as e:
+            self.log(f"Could not save mod selection: {e}")
+
+    def _enabled_mod_ids(self):
+        return [mod["id"] for mod in MOD_CATALOG
+                if mod.get("slug") and self._mods_state.get(mod["id"], mod.get("default", False))]
+
     def _on_ram_change(self, value):
         self.ram_value.configure(text=f"{int(float(value))} GB")
 
     def _on_channel_change(self, value):
         self.channel_chip.configure(text=value)
+
+    def _on_fancy_toggle(self):
+        target = self.game_dir
+        try:
+            target = self.gamedir_entry.get().strip() or self.game_dir
+        except Exception:
+            pass
+        enabled = bool(self.fancy_toggle.get())
+        write_client_config(target, {"fancy_menu": enabled})
+        self.status("Fancy main menu " + ("enabled" if enabled else "disabled"))
 
     def _refresh_cards(self):
         try:
@@ -1140,6 +1457,10 @@ class App(ctk.CTk):
         self.channel_menu.set(self.cfg.get("channel", "nightly"))
         if self.cfg.get("launch_vanilla"):
             self.vanilla_toggle.select()
+        if self.cfg.get("fancy_menu", True):
+            self.fancy_toggle.select()
+        else:
+            self.fancy_toggle.deselect()
 
     def browse_java(self):
         p = filedialog.askopenfilename(title="Select java executable",
@@ -1225,9 +1546,13 @@ class App(ctk.CTk):
             "close_on_start": bool(self.close_toggle.get()),
             "channel": self.channel_menu.get(),
             "launch_vanilla": bool(self.vanilla_toggle.get()),
+            "fancy_menu": bool(self.fancy_toggle.get()),
+            "mods_enabled": dict(self._mods_state),
         }
         save_config(self.game_dir, self.cfg)
+        write_client_config(self.game_dir, self.cfg)
         self._refresh_cards()
+        self._refresh_mods_summary()
         self.log("Settings saved")
         self.status("Settings saved")
 
@@ -1314,8 +1639,17 @@ class App(ctk.CTk):
                     self.status(label)
                 install_client_mod(self.game_dir, self.cfg.get("channel", "nightly"),
                                    self.log, client_progress)
+
+                enabled_mods = self._enabled_mod_ids()
+                if enabled_mods:
+                    self.status("Installing performance mods...")
+                    def mod_progress(frac, label):
+                        self.set_progress(0.95 + 0.04 * frac)
+                        self.status(label)
+                    install_performance_mods(self.game_dir, enabled_mods, self.log, mod_progress)
                 self.after(0, self._refresh_cards)
 
+            write_client_config(self.game_dir, self.cfg)
             self.status("Launching...")
             self.set_progress(1.0)
             cmd = build_command(self.game_dir, vjson, self.cfg)

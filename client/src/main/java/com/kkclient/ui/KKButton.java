@@ -3,10 +3,19 @@ package com.kkclient.ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 /**
  * Flat, monochrome button with a short (~150 ms) hover animation.
+ *
+ * {@link #drawStyled(Minecraft, GuiButton, int, int)} is also used by the
+ * GuiButton mixin so every vanilla menu button shares the same look.
  */
 public class KKButton extends GuiButton {
+
+    private static final Map<GuiButton, Float> HOVER = new WeakHashMap<GuiButton, Float>();
+    private static final long FRAME_MS = 16L;
 
     private float hover = 0f;
     private long lastUpdate = System.currentTimeMillis();
@@ -20,26 +29,55 @@ public class KKButton extends GuiButton {
         if (!this.visible) {
             return;
         }
-        boolean hovered = mouseX >= this.xPosition && mouseY >= this.yPosition
-                && mouseX < this.xPosition + this.width && mouseY < this.yPosition + this.height;
-
         long now = System.currentTimeMillis();
         float dt = Math.min(0.05f, (now - this.lastUpdate) / 1000f);
         this.lastUpdate = now;
-        float target = hovered ? 1f : 0f;
-        this.hover += (target - this.hover) * Math.min(1f, dt * 12f);
+        boolean hovered = this.enabled && mouseX >= this.xPosition && mouseY >= this.yPosition
+                && mouseX < this.xPosition + this.width && mouseY < this.yPosition + this.height;
+        this.hover += ((hovered ? 1f : 0f) - this.hover) * Math.min(1f, dt * 12f);
+        paint(mc, this, this.hover);
+    }
 
-        int fillAlpha = (int) (Draw.lerp(0.07f, 0.18f, this.hover) * 255);
-        Draw.roundedRect(this.xPosition, this.yPosition, this.width, this.height, 6f,
+    /**
+     * Draws any vanilla button in the KKclient style. Uses a weak per-button
+     * map so hover smoothing works without touching the vanilla button class.
+     */
+    public static void drawStyled(Minecraft mc, GuiButton button, int mouseX, int mouseY) {
+        if (!button.visible) {
+            return;
+        }
+        boolean hovered = button.enabled && mouseX >= button.xPosition && mouseY >= button.yPosition
+                && mouseX < button.xPosition + button.width && mouseY < button.yPosition + button.height;
+
+        Float previous = HOVER.get(button);
+        float amount = previous == null ? 0f : previous;
+        amount += ((hovered ? 1f : 0f) - amount) * (FRAME_MS / 150f);
+        HOVER.put(button, amount);
+
+        paint(mc, button, amount);
+    }
+
+    private static void paint(Minecraft mc, GuiButton button, float amount) {
+        int fillAlpha = (int) (Draw.lerp(0.065f, 0.18f, amount) * 255);
+        Draw.roundedRect(button.xPosition, button.yPosition, button.width, button.height, 6f,
                 Draw.color(255, 255, 255, fillAlpha));
 
-        int borderAlpha = (int) (Draw.lerp(0.16f, 0.40f, this.hover) * 255);
-        // thin top/bottom accents read as a border without a second polygon
-        Draw.rect(this.xPosition + 4, this.yPosition, this.width - 8, 1,
+        int borderAlpha = (int) (Draw.lerp(0.15f, 0.42f, amount) * 255);
+        Draw.rect(button.xPosition + 4, button.yPosition, button.width - 8, 1,
                 Draw.color(255, 255, 255, borderAlpha));
 
-        int textColor = hovered ? 0xFFFFFFFF : 0xFFD8D8D8;
-        this.drawCenteredString(mc.fontRendererObj, this.displayString,
-                this.xPosition + this.width / 2, this.yPosition + (this.height - 8) / 2, textColor);
+        int textColor;
+        if (!button.enabled) {
+            textColor = 0xFF6C6C6C;
+        } else if (amount > 0.45f) {
+            textColor = 0xFFFFFFFF;
+        } else {
+            textColor = 0xFFD8D8D8;
+        }
+        int textWidth = mc.fontRendererObj.getStringWidth(button.displayString);
+        mc.fontRendererObj.drawStringWithShadow(button.displayString,
+                button.xPosition + (button.width - textWidth) / 2,
+                button.yPosition + (button.height - 8) / 2,
+                textColor);
     }
 }

@@ -22,7 +22,7 @@ public class KKClient {
 
     public static final String MODID = "kkclient";
     public static final String NAME = "KKclient";
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.3.0";
 
     private static Logger logger;
 
