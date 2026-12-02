@@ -4,6 +4,8 @@
   "package": "${basePackage}.mixin",
   "compatibilityLevel": "JAVA_8",
   "refmap": "mixins.${modid}.refmap.json",
-  "client": [],
+  "client": [
+    "MixinGuiMainMenu"
+  ],
   "server": []
 }
