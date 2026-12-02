@@ -141,7 +141,7 @@ def download_file(url, dest, expected_sha1=None, retries=3):
 MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 GITHUB_REPO = "Kobi-KK/KKclient"
 
-FORGE_VERSION = "1.8.9-11.15.1.2318"
+FORGE_VERSION = "1.8.9-11.15.1.2318-1.8.9"
 
 def install_forge(game_dir, log, java):
     # check if already installed
