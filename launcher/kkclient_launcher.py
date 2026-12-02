@@ -159,8 +159,27 @@ def install_forge(game_dir, log, java):
     url = f"https://maven.minecraftforge.net/net/minecraftforge/forge/{FORGE_VERSION}/forge-{FORGE_VERSION}-installer.jar"
     inst = os.path.join(game_dir, "forge-installer.jar")
     download_file(url, inst)
+    # Older Forge installers refuse to run without a launcher profile file.
+    profiles = os.path.join(game_dir, "launcher_profiles.json")
+    if not os.path.exists(profiles):
+        try:
+            with open(profiles, "w", encoding="utf-8") as f:
+                json.dump({"profiles": {}, "settings": {}, "version": 3}, f)
+        except Exception:
+            pass
     log("Running Forge installer (client)...")
-    subprocess.run([java, "-jar", inst, "--installClient", game_dir], cwd=game_dir, check=True)
+    res = subprocess.run([java, "-jar", inst, "--installClient", game_dir],
+                         cwd=game_dir, capture_output=True, text=True)
+    if res.stdout:
+        for line in res.stdout.splitlines():
+            log(line)
+    if res.stderr:
+        for line in res.stderr.splitlines():
+            log(line)
+    if res.returncode != 0:
+        raise RuntimeError(
+            "Forge installer failed (exit %d). Java 8 is required to run it." % res.returncode
+        )
     # find installed version
     for d in os.listdir(versions_dir):
         if d.startswith("1.8.9") and "forge" in d.lower():
