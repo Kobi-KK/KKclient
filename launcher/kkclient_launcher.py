@@ -733,24 +733,30 @@ def build_command(game_dir, vjson, cfg):
 
 # ----------------------------- UI -----------------------------
 
+FONT = "Segoe UI"
+
 class App(ctk.CTk):
+    BG = "#0b0b0f"
+    SURFACE = "#14141a"
+    SURFACE_2 = "#191920"
+    BORDER = "#22222b"
+    TEXT = "#ececf1"
+    MUTED = "#8b8b96"
+    ACCENT = "#6c5ce7"
+    ACCENT_HOVER = "#5a4bd1"
+
     def __init__(self):
         super().__init__()
         ctk.set_appearance_mode("dark")
         self.title("KKclient")
-        self.geometry("860x520")
-        self.resizable(False, False)
-        # center
+        self.geometry("980x620")
+        self.minsize(860, 560)
+        self.configure(fg_color=self.BG)
+
         self.update_idletasks()
         sw = self.winfo_screenwidth(); sh = self.winfo_screenheight()
-        x = (sw - 860)//2; y = (sh - 520)//2
-        self.geometry(f"860x520+{x}+{y}")
-
-        self.BG = "#000000"; self.PANEL = "#1a1a1a"; self.ACCENT = "#ffffff"
-        self.TEXT = "#ffffff"; self.MUTED = "#aaaaaa"
-        self.FONT = "Minecraft" if "Minecraft" in [f for f in __import__("tkinter").font.families()] else "Minecraft"
-        self.TEXT = "#ffffff"; self.MUTED = "#aaaaaa"
-        self.configure(fg_color=self.BG)
+        w, h = 980, 620
+        self.geometry(f"{w}x{h}+{max((sw - w) // 2, 0)}+{max((sh - h) // 2, 0)}")
 
         self.game_dir = game_dir_default()
         os.makedirs(self.game_dir, exist_ok=True)
@@ -759,128 +765,334 @@ class App(ctk.CTk):
         self.running = False
         self.process = None
         self._java_map = {}
+        self._client_version = None
+        self._news_loaded = False
 
         self._build_ui()
         self._load_settings_ui()
+        self._refresh_chips()
+        self._load_news_async()
 
+    # ------------------------------------------------------------------ layout
     def _build_ui(self):
-        # sidebar
-        self.sidebar = ctk.CTkFrame(self, width=220, fg_color=self.PANEL, corner_radius=0, border_width=0)
-        self.sidebar.pack(side="left", fill="y")
-        self.sidebar.pack_propagate(False)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
 
-        logo = ctk.CTkLabel(self.sidebar, text="KKclient", font=("Minecraft", 26, "bold"), text_color=self.ACCENT)
-        logo.pack(pady=(40, 30))
+        self._build_sidebar()
 
-        for name in ["Play", "Settings", "Console"]:
-            b = ctk.CTkButton(self.sidebar, text=name, fg_color="transparent", hover_color="#2a2a2a",
-                               text_color=self.TEXT, font=("Minecraft", 15), height=44,
-                               corner_radius=12, border_width=1, border_color="#333333",
-                               command=lambda n=name: self.show_page(n))
-            b.pack(fill="x", padx=20, pady=6)
-
-        # content
         self.content = ctk.CTkFrame(self, fg_color=self.BG, corner_radius=0)
-        self.content.pack(side="left", fill="both", expand=True)
+        self.content.grid(row=0, column=1, sticky="nsew")
+        self.content.grid_rowconfigure(0, weight=1)
+        self.content.grid_columnconfigure(0, weight=1)
 
         self.pages = {}
         self.pages["Play"] = self._play_page()
+        self.pages["Mods"] = self._mods_page()
         self.pages["Settings"] = self._settings_page()
         self.pages["Console"] = self._console_page()
         for p in self.pages.values():
-            p.place(relx=0, rely=0, relwidth=1, relheight=1)
+            p.grid(row=0, column=0, sticky="nsew")
         self.show_page("Play")
 
-    def show_page(self, name):
-        for p in self.pages.values():
-            p.lower()
-        self.pages[name].lift()
+    def _build_sidebar(self):
+        bar = ctk.CTkFrame(self, width=210, fg_color=self.SURFACE, corner_radius=0)
+        bar.grid(row=0, column=0, sticky="ns")
+        bar.grid_propagate(False)
+        bar.grid_columnconfigure(0, weight=1)
+        bar.grid_rowconfigure(6, weight=1)
 
+        ctk.CTkLabel(bar, text="KKclient", font=(FONT, 24, "bold"),
+                     text_color=self.TEXT).grid(row=0, column=0, padx=24, pady=(36, 0), sticky="w")
+        ctk.CTkLabel(bar, text="CLIENT", font=(FONT, 10, "bold"),
+                     text_color=self.ACCENT).grid(row=1, column=0, padx=26, pady=(0, 26), sticky="w")
+
+        self.nav_buttons = {}
+        for i, name in enumerate(["Play", "Mods", "Settings", "Console"]):
+            b = ctk.CTkButton(bar, text=name, anchor="w", fg_color="transparent",
+                              hover_color="#20202a", text_color=self.MUTED,
+                              font=(FONT, 14), height=42, corner_radius=10,
+                              command=lambda n=name: self.show_page(n))
+            b.grid(row=2 + i, column=0, sticky="ew", padx=14, pady=3)
+            self.nav_buttons[name] = b
+
+        ctk.CTkLabel(bar, text="Minecraft 1.8.9", font=(FONT, 11),
+                     text_color=self.MUTED).grid(row=7, column=0, padx=24, pady=20, sticky="w")
+
+    def show_page(self, name):
+        page = self.pages.get(name)
+        if page is None:
+            return
+        page.tkraise()
+        for n, b in self.nav_buttons.items():
+            if n == name:
+                b.configure(fg_color="#20202a", text_color=self.TEXT)
+            else:
+                b.configure(fg_color="transparent", text_color=self.MUTED)
+        if name == "Console":
+            self.console.see("end")
+
+    # ------------------------------------------------------------------ helpers
+    def _card(self, parent, pady=(0, 16)):
+        card = ctk.CTkFrame(parent, fg_color=self.SURFACE, corner_radius=16,
+                            border_width=1, border_color=self.BORDER)
+        card.pack(fill="x", pady=pady)
+        return card
+
+    def _card_title(self, card, text):
+        ctk.CTkLabel(card, text=text, font=(FONT, 15, "bold"),
+                     text_color=self.TEXT).pack(anchor="w", padx=24, pady=(18, 10))
+
+    def _chip(self, parent, text):
+        chip = ctk.CTkFrame(parent, fg_color=self.SURFACE_2, corner_radius=8)
+        label = ctk.CTkLabel(chip, text=text, font=(FONT, 11), text_color=self.TEXT)
+        label.pack(padx=10, pady=4)
+        return chip, label
+
+    # ------------------------------------------------------------------ pages
     def _play_page(self):
-        f = ctk.CTkFrame(self.content, fg_color=self.BG)
-        ctk.CTkLabel(f, text="Minecraft 1.8.9", font=("Minecraft", 28, "bold"), text_color=self.TEXT).pack(pady=(60, 10))
-        self.username_entry = ctk.CTkEntry(f, placeholder_text="Username", width=320, height=40,
-                                          fg_color=self.PANEL, border_color=self.ACCENT, text_color=self.TEXT)
-        self.username_entry.pack(pady=10)
-        self.play_btn = ctk.CTkButton(f, text="PLAY", width=320, height=56, fg_color=self.ACCENT,
-                                      hover_color="#5a4bd1", font=("Minecraft", 18, "bold"),
-                                      corner_radius=12, command=self.on_play)
-        self.play_btn.pack(pady=20)
-        self.progress = ctk.CTkProgressBar(f, width=400, progress_color=self.ACCENT)
-        self.progress.pack(pady=10)
+        page = ctk.CTkFrame(self.content, fg_color=self.BG)
+        wrap = ctk.CTkFrame(page, fg_color="transparent")
+        wrap.pack(fill="both", expand=True, padx=34, pady=26)
+
+        hero = ctk.CTkFrame(wrap, fg_color=self.SURFACE, corner_radius=16,
+                            border_width=1, border_color=self.BORDER)
+        hero.pack(fill="x")
+
+        ctk.CTkLabel(hero, text="KKclient", font=(FONT, 34, "bold"),
+                     text_color=self.TEXT).pack(anchor="w", padx=28, pady=(24, 0))
+        ctk.CTkLabel(hero, text="Minecraft 1.8.9", font=(FONT, 14),
+                     text_color=self.MUTED).pack(anchor="w", padx=30, pady=(2, 14))
+
+        chips = ctk.CTkFrame(hero, fg_color="transparent")
+        chips.pack(anchor="w", padx=28)
+        vchip, self.version_chip = self._chip(chips, "KKclient not installed")
+        vchip.pack(side="left", padx=(0, 8))
+        cchip, self.channel_chip = self._chip(chips, "nightly")
+        cchip.pack(side="left")
+
+        form = ctk.CTkFrame(hero, fg_color="transparent")
+        form.pack(fill="x", padx=28, pady=(20, 8))
+        self.username_entry = ctk.CTkEntry(form, placeholder_text="Username", width=300,
+                                           height=42, fg_color=self.SURFACE_2,
+                                           border_color=self.BORDER, text_color=self.TEXT)
+        self.username_entry.pack(side="left")
+        self.play_btn = ctk.CTkButton(form, text="PLAY", width=150, height=44,
+                                      fg_color=self.ACCENT, hover_color=self.ACCENT_HOVER,
+                                      font=(FONT, 15, "bold"), corner_radius=12,
+                                      command=self.on_play)
+        self.play_btn.pack(side="left", padx=12)
+
+        progwrap = ctk.CTkFrame(hero, fg_color="transparent")
+        progwrap.pack(fill="x", padx=28, pady=(6, 24))
+        self.progress = ctk.CTkProgressBar(progwrap, progress_color=self.ACCENT,
+                                           fg_color=self.SURFACE_2, height=6, corner_radius=3)
+        self.progress.pack(fill="x")
         self.progress.set(0)
-        self.status_label = ctk.CTkLabel(f, text="Ready", font=("Minecraft", 12), text_color=self.MUTED)
-        self.status_label.pack()
-        return f
+        self.status_label = ctk.CTkLabel(progwrap, text="Ready", font=(FONT, 11),
+                                         text_color=self.MUTED)
+        self.status_label.pack(anchor="w", pady=(6, 0))
+
+        news = ctk.CTkFrame(wrap, fg_color=self.SURFACE, corner_radius=16,
+                            border_width=1, border_color=self.BORDER)
+        news.pack(fill="both", expand=True, pady=(16, 0))
+        ctk.CTkLabel(news, text="News / Changelog", font=(FONT, 13, "bold"),
+                     text_color=self.TEXT).pack(anchor="w", padx=24, pady=(16, 6))
+        self.news_body = ctk.CTkTextbox(news, fg_color="transparent", text_color=self.MUTED,
+                                        font=(FONT, 12), wrap="word")
+        self.news_body.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        self.news_body.insert("end", "Loading latest release...")
+        self.news_body.configure(state="disabled")
+
+        return page
+
+    def _mods_page(self):
+        page = ctk.CTkFrame(self.content, fg_color=self.BG)
+        wrap = ctk.CTkFrame(page, fg_color="transparent")
+        wrap.pack(fill="both", expand=True, padx=34, pady=26)
+        card = ctk.CTkFrame(wrap, fg_color=self.SURFACE, corner_radius=16,
+                            border_width=1, border_color=self.BORDER)
+        card.pack(fill="x")
+        ctk.CTkLabel(card, text="Mods", font=(FONT, 24, "bold"),
+                     text_color=self.TEXT).pack(anchor="w", padx=24, pady=(22, 6))
+        ctk.CTkLabel(card, text="Mod manager coming soon. KKclient loads from the mods folder.",
+                     font=(FONT, 12), text_color=self.MUTED).pack(anchor="w", padx=26, pady=(0, 24))
+        return page
 
     def _settings_page(self):
-        f = ctk.CTkScrollableFrame(self.content, fg_color=self.BG)
-        ctk.CTkLabel(f, text="Settings", font=("Minecraft", 22, "bold"), text_color=self.TEXT).pack(pady=(30, 20), anchor="w", padx=30)
+        page = ctk.CTkFrame(self.content, fg_color=self.BG)
+        scroll = ctk.CTkScrollableFrame(page, fg_color=self.BG)
+        scroll.pack(fill="both", expand=True, padx=20, pady=18)
+        ctk.CTkLabel(scroll, text="Settings", font=(FONT, 24, "bold"),
+                     text_color=self.TEXT).pack(anchor="w", pady=(2, 14))
 
-        # RAM
-        ctk.CTkLabel(f, text="RAM (GB)", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
-        self.ram_slider = ctk.CTkSlider(f, from_=1, to=8, number_of_steps=7, width=400)
-        self.ram_slider.pack(anchor="w", padx=30, pady=(0, 16))
+        # ---- Game card ----
+        game = self._card(scroll)
+        self._card_title(game, "Game")
 
-        # Java
-        ctk.CTkLabel(f, text="Java path", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
-        row = ctk.CTkFrame(f, fg_color="transparent")
-        row.pack(fill="x", padx=30, pady=(0, 16))
-        self.java_entry = ctk.CTkEntry(row, width=320, fg_color=self.PANEL, text_color=self.TEXT)
-        self.java_entry.pack(side="left")
-        ctk.CTkButton(row, text="Browse", width=80, fg_color=self.ACCENT, command=self.browse_java).pack(side="left", padx=8)
+        ramrow = ctk.CTkFrame(game, fg_color="transparent")
+        ramrow.pack(fill="x", padx=24, pady=(0, 6))
+        ctk.CTkLabel(ramrow, text="Memory (RAM)", font=(FONT, 12),
+                     text_color=self.MUTED).pack(side="left")
+        self.ram_value = ctk.CTkLabel(ramrow, text="2 GB", font=(FONT, 12, "bold"),
+                                      text_color=self.TEXT)
+        self.ram_value.pack(side="right")
+        self.ram_slider = ctk.CTkSlider(game, from_=1, to=8, number_of_steps=7,
+                                        progress_color=self.ACCENT, button_color=self.ACCENT,
+                                        command=self._on_ram_change)
+        self.ram_slider.pack(fill="x", padx=24, pady=(0, 16))
 
-        # Detected Java + auto download
-        ctk.CTkLabel(f, text="Detected Java", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
-        row2 = ctk.CTkFrame(f, fg_color="transparent")
-        row2.pack(fill="x", padx=30, pady=(0, 4))
-        self.java_menu = ctk.CTkOptionMenu(row2, values=["(click Detect)"], width=320,
-                                           fg_color=self.PANEL, button_color=self.ACCENT,
-                                           button_hover_color="#5a4bd1", text_color=self.TEXT,
-                                           command=self.on_java_selected)
+        ctk.CTkLabel(game, text="Java path", font=(FONT, 12),
+                     text_color=self.MUTED).pack(anchor="w", padx=24)
+        jrow = ctk.CTkFrame(game, fg_color="transparent")
+        jrow.pack(fill="x", padx=24, pady=(4, 10))
+        self.java_entry = ctk.CTkEntry(jrow, fg_color=self.SURFACE_2,
+                                       border_color=self.BORDER, text_color=self.TEXT)
+        self.java_entry.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(jrow, text="Browse", width=82, fg_color=self.ACCENT,
+                      hover_color=self.ACCENT_HOVER, command=self.browse_java).pack(side="left", padx=(8, 0))
+
+        ctk.CTkLabel(game, text="Detected Java", font=(FONT, 12),
+                     text_color=self.MUTED).pack(anchor="w", padx=24)
+        drow = ctk.CTkFrame(game, fg_color="transparent")
+        drow.pack(fill="x", padx=24, pady=(4, 6))
+        self.java_menu = ctk.CTkOptionMenu(drow, values=["(click Detect)"], width=300,
+                                           fg_color=self.SURFACE_2, button_color=self.ACCENT,
+                                           button_hover_color=self.ACCENT_HOVER,
+                                           text_color=self.TEXT, command=self.on_java_selected)
         self.java_menu.pack(side="left")
-        ctk.CTkButton(row2, text="Detect", width=80, fg_color=self.ACCENT,
-                      command=self.detect_java_ui).pack(side="left", padx=8)
-        ctk.CTkButton(row2, text="Download Java 8", width=140, fg_color=self.ACCENT,
-                      command=self.download_java8_ui).pack(side="left")
-        self.java_scan_label = ctk.CTkLabel(f, text="", text_color=self.MUTED,
-                                            font=("Minecraft", 11))
-        self.java_scan_label.pack(anchor="w", padx=30, pady=(0, 16))
+        ctk.CTkButton(drow, text="Detect", width=76, fg_color=self.ACCENT,
+                      hover_color=self.ACCENT_HOVER, command=self.detect_java_ui).pack(side="left", padx=8)
+        ctk.CTkButton(drow, text="Download Java 8", width=140, fg_color=self.ACCENT,
+                      hover_color=self.ACCENT_HOVER, command=self.download_java8_ui).pack(side="left")
+        self.java_scan_label = ctk.CTkLabel(game, text="", font=(FONT, 11),
+                                            text_color=self.MUTED)
+        self.java_scan_label.pack(anchor="w", padx=24, pady=(0, 14))
 
-        # game dir
-        ctk.CTkLabel(f, text="Game directory", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
-        self.gamedir_entry = ctk.CTkEntry(f, width=400, fg_color=self.PANEL, text_color=self.TEXT)
-        self.gamedir_entry.pack(anchor="w", padx=30, pady=(0, 16))
+        ctk.CTkLabel(game, text="Game directory", font=(FONT, 12),
+                     text_color=self.MUTED).pack(anchor="w", padx=24)
+        self.gamedir_entry = ctk.CTkEntry(game, fg_color=self.SURFACE_2,
+                                          border_color=self.BORDER, text_color=self.TEXT)
+        self.gamedir_entry.pack(fill="x", padx=24, pady=(4, 20))
 
-        # close on start
-        self.close_toggle = ctk.CTkSwitch(f, text="Close launcher when game starts", progress_color=self.ACCENT)
-        self.close_toggle.pack(anchor="w", padx=30, pady=10)
+        # ---- Launcher card ----
+        launcher = self._card(scroll)
+        self._card_title(launcher, "Launcher")
+        self.close_toggle = ctk.CTkSwitch(launcher, text="Close launcher when game starts",
+                                          progress_color=self.ACCENT, text_color=self.TEXT,
+                                          font=(FONT, 12))
+        self.close_toggle.pack(anchor="w", padx=24, pady=(0, 12))
 
-        # channel
-        ctk.CTkLabel(f, text="Client channel", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
-        self.channel_menu = ctk.CTkOptionMenu(f, values=["stable", "nightly"], width=160,
-                                              fg_color=self.PANEL, button_color=self.ACCENT,
-                                              button_hover_color="#5a4bd1", text_color=self.TEXT)
-        self.channel_menu.pack(anchor="w", padx=30, pady=(0, 10))
+        crow = ctk.CTkFrame(launcher, fg_color="transparent")
+        crow.pack(fill="x", padx=24, pady=(0, 12))
+        ctk.CTkLabel(crow, text="Client channel", font=(FONT, 12),
+                     text_color=self.MUTED).pack(side="left")
+        self.channel_menu = ctk.CTkOptionMenu(crow, values=["stable", "nightly"], width=140,
+                                              fg_color=self.SURFACE_2, button_color=self.ACCENT,
+                                              button_hover_color=self.ACCENT_HOVER,
+                                              text_color=self.TEXT, command=self._on_channel_change)
+        self.channel_menu.pack(side="right")
 
-        # vanilla debug
-        self.vanilla_toggle = ctk.CTkSwitch(f, text="Launch vanilla 1.8.9 (debug)", progress_color=self.ACCENT)
-        self.vanilla_toggle.pack(anchor="w", padx=30, pady=10)
+        self.vanilla_toggle = ctk.CTkSwitch(launcher, text="Launch vanilla 1.8.9 (debug)",
+                                            progress_color=self.ACCENT, text_color=self.TEXT,
+                                            font=(FONT, 12))
+        self.vanilla_toggle.pack(anchor="w", padx=24, pady=(0, 20))
 
-        ctk.CTkButton(f, text="Save", fg_color=self.ACCENT, width=120, command=self.save_settings).pack(anchor="w", padx=30, pady=20)
-        return f
+        ctk.CTkButton(scroll, text="Save settings", fg_color=self.ACCENT,
+                      hover_color=self.ACCENT_HOVER, font=(FONT, 13, "bold"),
+                      height=42, corner_radius=12, command=self.save_settings).pack(
+            fill="x", pady=(0, 20))
+        return page
 
     def _console_page(self):
-        f = ctk.CTkFrame(self.content, fg_color=self.BG)
-        ctk.CTkLabel(f, text="Console", font=("Minecraft", 22, "bold"), text_color=self.TEXT).pack(pady=(20, 10), anchor="w", padx=20)
-        self.console = ctk.CTkTextbox(f, fg_color=self.PANEL, text_color=self.TEXT, font=("Consolas", 11))
-        self.console.pack(fill="both", expand=True, padx=20, pady=(0, 20))
-        self.console.configure(state="disabled")
-        return f
+        page = ctk.CTkFrame(self.content, fg_color=self.BG)
+        header = ctk.CTkFrame(page, fg_color="transparent")
+        header.pack(fill="x", padx=24, pady=(22, 10))
+        ctk.CTkLabel(header, text="Console", font=(FONT, 22, "bold"),
+                     text_color=self.TEXT).pack(side="left")
+        ctk.CTkButton(header, text="Clear", width=76, fg_color=self.SURFACE_2,
+                      hover_color="#20202a", border_width=1, border_color=self.BORDER,
+                      command=self.clear_console).pack(side="right")
+        ctk.CTkButton(header, text="Copy", width=76, fg_color=self.SURFACE_2,
+                      hover_color="#20202a", border_width=1, border_color=self.BORDER,
+                      command=self.copy_console).pack(side="right", padx=8)
 
+        shell = ctk.CTkFrame(page, fg_color=self.SURFACE, corner_radius=14,
+                             border_width=1, border_color=self.BORDER)
+        shell.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        self.console = ctk.CTkTextbox(shell, fg_color="transparent", text_color=self.TEXT,
+                                      font=("Consolas", 11))
+        self.console.pack(fill="both", expand=True, padx=12, pady=12)
+        self.console.configure(state="disabled")
+        return page
+
+    # ------------------------------------------------------------------ live helpers
+    def _on_ram_change(self, value):
+        self.ram_value.configure(text=f"{int(float(value))} GB")
+
+    def _on_channel_change(self, value):
+        self.channel_chip.configure(text=value)
+
+    def _refresh_chips(self):
+        try:
+            ver = installed_client_version(self.game_dir)
+        except Exception:
+            ver = None
+        self._client_version = ver
+        if ver:
+            self.version_chip.configure(text=f"KKclient {ver}")
+        else:
+            self.version_chip.configure(text="KKclient not installed")
+        self.channel_chip.configure(text=self.cfg.get("channel", "nightly"))
+
+    def clear_console(self):
+        self.console.configure(state="normal")
+        self.console.delete("1.0", "end")
+        self.console.configure(state="disabled")
+
+    def copy_console(self):
+        try:
+            text = self.console.get("1.0", "end").strip()
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            self.status("Console copied")
+        except Exception:
+            pass
+
+    def _load_news_async(self):
+        def work():
+            title = "KKclient"
+            body = "No release notes available offline."
+            try:
+                r = SESSION.get(f"https://api.github.com/repos/{GITHUB_REPO}/releases",
+                                timeout=20)
+                r.raise_for_status()
+                releases = r.json()
+                if releases:
+                    rel = releases[0]
+                    title = rel.get("name") or rel.get("tag_name") or "KKclient"
+                    body = (rel.get("body") or "").strip()
+                else:
+                    body = "No releases yet. Press PLAY to build/download the client."
+            except Exception:
+                body = ("Could not load the latest release notes. "
+                        "You can still play if the client is installed.")
+
+            def apply():
+                self.news_body.configure(state="normal")
+                self.news_body.delete("1.0", "end")
+                self.news_body.insert("end", f"{title}\n\n{body}")
+                self.news_body.configure(state="disabled")
+                self._news_loaded = True
+            self.after(0, apply)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------------ settings
     def _load_settings_ui(self):
         self.username_entry.insert(0, self.cfg.get("username", "Player"))
         self.ram_slider.set(self.cfg.get("ram_gb", 2))
+        self._on_ram_change(self.cfg.get("ram_gb", 2))
+
         jp = self.cfg.get("java_path", "")
         if not jp:
             jp = find_runtime_java(self.game_dir)
@@ -888,20 +1100,20 @@ class App(ctk.CTk):
             jp, warn = detect_java()
             if warn and "Java 8 is required" not in warn:
                 self.log(warn)
-            if jp is None and warn:
-                # could be error string
-                if "Java 8 is required" in (warn or ""):
-                    self.log(warn)
+            if jp is None and warn and "Java 8 is required" in (warn or ""):
+                self.log(warn)
         self.java_entry.insert(0, jp or "")
         self.gamedir_entry.insert(0, self.game_dir)
         if self.cfg.get("close_on_start"):
             self.close_toggle.select()
+        self.vanilla_toggle.deselect()
         self.channel_menu.set(self.cfg.get("channel", "nightly"))
         if self.cfg.get("launch_vanilla"):
             self.vanilla_toggle.select()
 
     def browse_java(self):
-        p = filedialog.askopenfilename(title="Select java executable", filetypes=[("Executable", "*.exe"), ("All", "*.*")])
+        p = filedialog.askopenfilename(title="Select java executable",
+                                       filetypes=[("Executable", "*.exe"), ("All", "*.*")])
         if p:
             self.java_entry.delete(0, "end")
             self.java_entry.insert(0, p)
@@ -928,10 +1140,8 @@ class App(ctk.CTk):
                 labels = []
                 for inst in insts:
                     label = f"Java {inst['version']}  |  {inst['path']}"
-                    # keep labels short-ish for the menu
                     if len(label) > 80:
                         label = label[:77] + "..."
-                    # avoid duplicate labels
                     base = label
                     n = 2
                     while label in self._java_map:
@@ -948,8 +1158,7 @@ class App(ctk.CTk):
                     self.java_scan_label.configure(
                         text=f"{len(insts)} Java installation(s) found — Java 8 is recommended")
                 else:
-                    self.java_scan_label.configure(
-                        text="No Java found. Use 'Download Java 8'.")
+                    self.java_scan_label.configure(text="No Java found. Use 'Download Java 8'.")
             self.after(0, apply)
 
         threading.Thread(target=work, daemon=True).start()
@@ -963,6 +1172,7 @@ class App(ctk.CTk):
         def work():
             try:
                 path = download_java8(self.game_dir, self.log, progress)
+
                 def apply():
                     self.java_entry.delete(0, "end")
                     self.java_entry.insert(0, path)
@@ -980,16 +1190,18 @@ class App(ctk.CTk):
         os.makedirs(self.game_dir, exist_ok=True)
         self.cfg = {
             "username": self.username_entry.get().strip() or "Player",
-            "ram_gb": int(self.ram_slider.get()),
+            "ram_gb": int(float(self.ram_slider.get())),
             "java_path": self.java_entry.get().strip(),
             "close_on_start": bool(self.close_toggle.get()),
             "channel": self.channel_menu.get(),
             "launch_vanilla": bool(self.vanilla_toggle.get()),
         }
         save_config(self.game_dir, self.cfg)
+        self._refresh_chips()
         self.log("Settings saved")
         self.status("Settings saved")
 
+    # ------------------------------------------------------------------ status plumbing
     def log(self, msg):
         def _do():
             self.console.configure(state="normal")
@@ -1004,17 +1216,17 @@ class App(ctk.CTk):
     def set_progress(self, v):
         self.after(0, lambda: self.progress.set(v))
 
+    # ------------------------------------------------------------------ launch
     def on_play(self):
         if self.running:
             return
         self.save_settings()
         self.running = True
-        self.play_btn.configure(state="disabled")
+        self.play_btn.configure(state="disabled", text="WORKING...")
         threading.Thread(target=self._install_and_launch, daemon=True).start()
 
     def _install_and_launch(self):
         try:
-            # java check
             java = self.cfg["java_path"] or None
             if not java:
                 java = find_runtime_java(self.game_dir)
@@ -1024,33 +1236,39 @@ class App(ctk.CTk):
                 if warn:
                     self.log(warn)
             if not java or not os.path.exists(java):
-                messagebox.showerror("Java required", "Java 8 is required for Minecraft 1.8.9. Download from https://adoptium.net/temurin/releases/?version=8")
+                messagebox.showerror(
+                    "Java required",
+                    "Java 8 is required for Minecraft 1.8.9.\n"
+                    "Open Settings -> Download Java 8 to install it automatically.")
                 self._finish()
                 return
             self.cfg["java_path"] = java
 
             self.status("Fetching manifest...")
+            self.set_progress(0.02)
             vjson, entry = install_version_json(self.game_dir, self.log)
 
             self.status("Downloading client jar...")
+            self.set_progress(0.08)
             install_client_jar(self.game_dir, vjson, self.log)
 
             self.status("Installing libraries...")
             def lib_progress(d, t, label):
                 self.status(f"{label} {d}/{t}...")
-                self.set_progress(d / max(t, 1))
+                self.set_progress(0.1 + 0.35 * (d / max(t, 1)))
             install_libraries(self.game_dir, vjson, self.log, lib_progress)
 
             self.status("Installing assets...")
             def asset_progress(d, t, label):
                 self.status(f"{label} {d}/{t}...")
-                self.set_progress(d / max(t, 1))
+                self.set_progress(0.45 + 0.35 * (d / max(t, 1)))
             install_assets(self.game_dir, vjson, self.log, asset_progress)
 
             if self.cfg.get("launch_vanilla"):
                 self.log("Debug: launching vanilla 1.8.9 (KKclient disabled)")
             else:
                 self.status("Installing Forge...")
+                self.set_progress(0.82)
                 forge_name = install_forge(self.game_dir, self.log, java)
                 if forge_name:
                     vjson_path = os.path.join(self.game_dir, "versions", forge_name, forge_name + ".json")
@@ -1062,19 +1280,20 @@ class App(ctk.CTk):
 
                 self.status("Updating KKclient...")
                 def client_progress(frac, label):
-                    self.set_progress(frac)
+                    self.set_progress(0.85 + 0.1 * frac)
                     self.status(label)
                 install_client_mod(self.game_dir, self.cfg.get("channel", "nightly"),
                                    self.log, client_progress)
+                self.after(0, self._refresh_chips)
 
             self.status("Launching...")
+            self.set_progress(1.0)
             cmd = build_command(self.game_dir, vjson, self.cfg)
             self.log("Command: " + " ".join(cmd))
             self.process = subprocess.Popen(cmd, cwd=self.game_dir, stdout=subprocess.PIPE,
-                                           stderr=subprocess.STDOUT, text=True, bufsize=1)
+                                            stderr=subprocess.STDOUT, text=True, bufsize=1)
             if self.cfg.get("close_on_start"):
                 self.after(0, self.destroy)
-            # stream
             for line in self.process.stdout:
                 self.log(line.rstrip())
             self.process.wait()
@@ -1088,9 +1307,10 @@ class App(ctk.CTk):
     def _finish(self):
         self.running = False
         self.process = None
-        self.after(0, lambda: self.play_btn.configure(state="normal"))
+        self.after(0, lambda: self.play_btn.configure(state="normal", text="PLAY"))
         self.status("Ready")
         self.set_progress(0)
+        self.after(0, self._refresh_chips)
 
 if __name__ == "__main__":
     app = App()
