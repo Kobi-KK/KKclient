@@ -4,6 +4,7 @@
 # Single-file launcher. Run: python kkclient_launcher.py
 
 import os
+import re
 import sys
 import json
 import uuid
@@ -92,6 +93,145 @@ def check_java_version(java_path):
     except Exception:
         return None
 
+# ----------------------------- Java discovery / download -----------------------------
+
+def java_version_string(java_path):
+    try:
+        out = subprocess.run([java_path, "-version"], capture_output=True,
+                             text=True, timeout=15)
+        txt = (out.stderr or "") + "\n" + (out.stdout or "")
+        m = re.search(r'version "([^"]+)"', txt)
+        if m:
+            return m.group(1)
+        for line in txt.splitlines():
+            if line.strip():
+                return line.strip()
+        return "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _java_exe():
+    return "java.exe" if platform.system() == "Windows" else "java"
+
+
+def list_java_installations(extra_dirs=None):
+    """Return a list of {"path": ..., "version": ...} for Java installations."""
+    exe = _java_exe()
+    candidates = []
+    seen = set()
+
+    def add(path):
+        if not path:
+            return
+        if not os.path.exists(path):
+            return
+        real = os.path.realpath(path)
+        if real in seen:
+            return
+        seen.add(real)
+        candidates.append(path)
+
+    env = os.environ.get("JAVA_HOME")
+    if env:
+        add(os.path.join(env, "bin", exe))
+    add(shutil.which("java"))
+
+    bases = []
+    if platform.system() == "Windows":
+        bases += [
+            r"C:\Program Files\Java",
+            r"C:\Program Files (x86)\Java",
+            r"C:\Program Files\Eclipse Adoptium",
+            r"C:\Program Files\Adoptium",
+            r"C:\Program Files\Microsoft",
+            r"C:\Program Files\Amazon Corretto",
+            r"C:\Program Files\BellSoft",
+            r"C:\Program Files\Zulu",
+        ]
+    elif platform.system() == "Darwin":
+        bases += ["/Library/Java/JavaVirtualMachines"]
+    else:
+        bases += ["/usr/lib/jvm", "/usr/java"]
+    for d in (extra_dirs or []):
+        bases.append(d)
+
+    for base in bases:
+        if not os.path.isdir(base):
+            continue
+        for root, dirs, files in os.walk(base):
+            # limit depth to keep scanning cheap
+            depth = root[len(base):].count(os.sep)
+            if depth > 3:
+                dirs[:] = []
+                continue
+            if exe in files:
+                add(os.path.join(root, exe))
+            if exe.lower() in [f.lower() for f in files]:
+                for f in files:
+                    if f.lower() == exe.lower():
+                        add(os.path.join(root, f))
+
+    result = []
+    for path in candidates:
+        result.append({"path": path, "version": java_version_string(path)})
+    # Prefer Java 8 first, then others.
+    result.sort(key=lambda r: (0 if r["version"].startswith("1.8") else 1, r["version"]))
+    return result
+
+
+def download_java8(game_dir, log, progress_cb=None):
+    """Download a Temurin 8 JRE into <gamedir>/runtime and return java path."""
+    rt = os.path.join(game_dir, "runtime")
+    os.makedirs(rt, exist_ok=True)
+    for root, dirs, files in os.walk(rt):
+        if "java.exe" in files:
+            return os.path.join(root, "java.exe")
+
+    if progress_cb:
+        progress_cb(0.05, "Resolving Java 8 download...")
+    api = ("https://api.adoptium.net/v3/assets/latest/8/hotspot"
+           "?architecture=x64&image_type=jre&os=windows&vendor=eclipse")
+    data = fetch_json(api)
+    if not isinstance(data, list) or not data:
+        raise RuntimeError("No Java 8 package returned by Adoptium")
+    pkg = data[0]["binary"]["package"]
+    link = pkg["link"]
+    name = pkg.get("name") or "temurin8-jre.zip"
+    zip_path = os.path.join(rt, name)
+
+    log(f"Downloading Java 8 ({pkg.get('size', '?')} bytes)...")
+    if progress_cb:
+        progress_cb(0.2, "Downloading Java 8...")
+    download_file(link, zip_path)
+
+    if progress_cb:
+        progress_cb(0.7, "Extracting Java 8...")
+    log("Extracting Java 8...")
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(rt)
+    try:
+        os.remove(zip_path)
+    except Exception:
+        pass
+
+    for root, dirs, files in os.walk(rt):
+        if "java.exe" in files:
+            p = os.path.join(root, "java.exe")
+            log(f"Java 8 ready: {p}")
+            if progress_cb:
+                progress_cb(1.0, "Java 8 installed")
+            return p
+    raise RuntimeError("Java 8 extracted but java.exe was not found")
+
+def find_runtime_java(game_dir):
+    rt = os.path.join(game_dir, "runtime")
+    if os.path.isdir(rt):
+        for root, dirs, files in os.walk(rt):
+            if "java.exe" in files:
+                return os.path.join(root, "java.exe")
+    return None
+
 # ----------------------------- Download helpers -----------------------------
 
 SESSION = requests.Session()
@@ -143,54 +283,71 @@ GITHUB_REPO = "Kobi-KK/KKclient"
 
 FORGE_VERSION = "1.8.9-11.15.1.2318-1.8.9"
 
-def install_forge(game_dir, log, java):
-    # check if already installed
+def install_forge(game_dir, log, java=None):
+    """Install Forge 1.8.9 without the GUI installer.
+
+    The 1.8.9 installer only supports --extract/--installServer, so we read
+    install_profile.json and lay the files out ourselves. This also means the
+    install does not depend on the machine's Java version.
+    """
     versions_dir = os.path.join(game_dir, "versions")
-    forge_dir_name = None
-    if os.path.isdir(versions_dir):
-        for d in os.listdir(versions_dir):
-            if d.startswith("1.8.9") and "forge" in d.lower():
-                forge_dir_name = d
-                break
-    if forge_dir_name:
-        log(f"Forge already installed: {forge_dir_name}")
-        return forge_dir_name
+    target = "1.8.9-forge1.8.9-11.15.1.2318-1.8.9"
+    vjson_path = os.path.join(versions_dir, target, target + ".json")
+    if os.path.exists(vjson_path):
+        log(f"Forge already installed: {target}")
+        return target
+
     log("Downloading Forge installer...")
     url = f"https://maven.minecraftforge.net/net/minecraftforge/forge/{FORGE_VERSION}/forge-{FORGE_VERSION}-installer.jar"
     inst = os.path.join(game_dir, "forge-installer.jar")
     download_file(url, inst)
-    # Older Forge installers refuse to run without a launcher profile file.
-    profiles = os.path.join(game_dir, "launcher_profiles.json")
-    if not os.path.exists(profiles):
+
+    log("Installing Forge (offline extract)...")
+    lib_dir = os.path.join(game_dir, "libraries")
+    os.makedirs(os.path.join(versions_dir, target), exist_ok=True)
+
+    with zipfile.ZipFile(inst) as z:
+        profile = json.loads(z.read("install_profile.json").decode("utf-8"))
+        info = profile["install"]
+        vinfo = profile["versionInfo"]
+        vinfo["id"] = target
+        with open(vjson_path, "w", encoding="utf-8") as f:
+            json.dump(vinfo, f, indent=2)
+
+        univ_rel = maven_path(info["path"])
+        univ_dest = os.path.join(lib_dir, univ_rel.replace("/", os.sep))
+        os.makedirs(os.path.dirname(univ_dest), exist_ok=True)
+        with open(univ_dest, "wb") as f:
+            f.write(z.read(info["filePath"]))
+    log("Forge universal jar installed")
+
+    # Download the libraries the Forge profile needs.
+    libs = vinfo.get("libraries", [])
+    total = len(libs)
+    for i, lib in enumerate(libs, 1):
+        if lib.get("clientreq") is False:
+            continue
+        name = lib["name"]
+        base = (lib.get("url") or "https://libraries.minecraft.net/").rstrip("/")
+        rel = maven_path(name)
+        dest = os.path.join(lib_dir, rel.replace("/", os.sep))
+        if os.path.exists(dest):
+            continue
+        sha = None
+        checksums = lib.get("checksums")
+        if checksums:
+            sha = checksums[0]
         try:
-            with open(profiles, "w", encoding="utf-8") as f:
-                json.dump({"profiles": {}, "settings": {}, "version": 3}, f)
-        except Exception:
-            pass
-    log("Running Forge installer (client)...")
-    res = subprocess.run([java, "-jar", inst, "--installClient", game_dir],
-                         cwd=game_dir, capture_output=True, text=True)
-    if res.stdout:
-        for line in res.stdout.splitlines():
-            log(line)
-    if res.stderr:
-        for line in res.stderr.splitlines():
-            log(line)
-    if res.returncode != 0:
-        raise RuntimeError(
-            "Forge installer failed (exit %d). Java 8 is required to run it." % res.returncode
-        )
-    # find installed version
-    for d in os.listdir(versions_dir):
-        if d.startswith("1.8.9") and "forge" in d.lower():
-            forge_dir_name = d
-            break
-    log(f"Forge installed: {forge_dir_name}")
+            download_file(base + "/" + rel, dest, sha)
+        except Exception as e:
+            log(f"Library skipped: {name} ({e})")
+
     try:
         os.remove(inst)
     except Exception:
         pass
-    return forge_dir_name
+    log(f"Forge installed: {target}")
+    return target
 
 MANIFEST_ASSET_URL = f"https://github.com/{GITHUB_REPO}/releases/download/nightly/manifest.json"
 
@@ -451,6 +608,8 @@ def maven_path(name, classifier=None):
     group = parts[0].replace(".", "/")
     artifact = parts[1]
     version = parts[2]
+    if classifier is None and len(parts) > 3:
+        classifier = parts[3]
     fname = f"{artifact}-{version}"
     if classifier:
         fname += f"-{classifier}"
@@ -599,6 +758,7 @@ class App(ctk.CTk):
 
         self.running = False
         self.process = None
+        self._java_map = {}
 
         self._build_ui()
         self._load_settings_ui()
@@ -654,7 +814,7 @@ class App(ctk.CTk):
         return f
 
     def _settings_page(self):
-        f = ctk.CTkFrame(self.content, fg_color=self.BG)
+        f = ctk.CTkScrollableFrame(self.content, fg_color=self.BG)
         ctk.CTkLabel(f, text="Settings", font=("Minecraft", 22, "bold"), text_color=self.TEXT).pack(pady=(30, 20), anchor="w", padx=30)
 
         # RAM
@@ -669,6 +829,23 @@ class App(ctk.CTk):
         self.java_entry = ctk.CTkEntry(row, width=320, fg_color=self.PANEL, text_color=self.TEXT)
         self.java_entry.pack(side="left")
         ctk.CTkButton(row, text="Browse", width=80, fg_color=self.ACCENT, command=self.browse_java).pack(side="left", padx=8)
+
+        # Detected Java + auto download
+        ctk.CTkLabel(f, text="Detected Java", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
+        row2 = ctk.CTkFrame(f, fg_color="transparent")
+        row2.pack(fill="x", padx=30, pady=(0, 4))
+        self.java_menu = ctk.CTkOptionMenu(row2, values=["(click Detect)"], width=320,
+                                           fg_color=self.PANEL, button_color=self.ACCENT,
+                                           button_hover_color="#5a4bd1", text_color=self.TEXT,
+                                           command=self.on_java_selected)
+        self.java_menu.pack(side="left")
+        ctk.CTkButton(row2, text="Detect", width=80, fg_color=self.ACCENT,
+                      command=self.detect_java_ui).pack(side="left", padx=8)
+        ctk.CTkButton(row2, text="Download Java 8", width=140, fg_color=self.ACCENT,
+                      command=self.download_java8_ui).pack(side="left")
+        self.java_scan_label = ctk.CTkLabel(f, text="", text_color=self.MUTED,
+                                            font=("Minecraft", 11))
+        self.java_scan_label.pack(anchor="w", padx=30, pady=(0, 16))
 
         # game dir
         ctk.CTkLabel(f, text="Game directory", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
@@ -706,6 +883,8 @@ class App(ctk.CTk):
         self.ram_slider.set(self.cfg.get("ram_gb", 2))
         jp = self.cfg.get("java_path", "")
         if not jp:
+            jp = find_runtime_java(self.game_dir)
+        if not jp:
             jp, warn = detect_java()
             if warn and "Java 8 is required" not in warn:
                 self.log(warn)
@@ -726,6 +905,75 @@ class App(ctk.CTk):
         if p:
             self.java_entry.delete(0, "end")
             self.java_entry.insert(0, p)
+
+    def on_java_selected(self, label):
+        path = self._java_map.get(label)
+        if path:
+            self.java_entry.delete(0, "end")
+            self.java_entry.insert(0, path)
+
+    def detect_java_ui(self):
+        self.java_scan_label.configure(text="Scanning for Java installations...")
+
+        def work():
+            runtime = os.path.join(self.game_dir, "runtime")
+            try:
+                insts = list_java_installations(extra_dirs=[runtime])
+            except Exception as e:
+                insts = []
+                self.log(f"Java scan failed: {e}")
+
+            def apply():
+                self._java_map = {}
+                labels = []
+                for inst in insts:
+                    label = f"Java {inst['version']}  |  {inst['path']}"
+                    # keep labels short-ish for the menu
+                    if len(label) > 80:
+                        label = label[:77] + "..."
+                    # avoid duplicate labels
+                    base = label
+                    n = 2
+                    while label in self._java_map:
+                        label = f"{base} ({n})"
+                        n += 1
+                    self._java_map[label] = inst["path"]
+                    labels.append(label)
+                if not labels:
+                    labels = ["(no Java found)"]
+                self.java_menu.configure(values=labels)
+                self.java_menu.set(labels[0])
+                if insts:
+                    self.on_java_selected(labels[0])
+                    self.java_scan_label.configure(
+                        text=f"{len(insts)} Java installation(s) found — Java 8 is recommended")
+                else:
+                    self.java_scan_label.configure(
+                        text="No Java found. Use 'Download Java 8'.")
+            self.after(0, apply)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def download_java8_ui(self):
+        self.java_scan_label.configure(text="Downloading Java 8...")
+
+        def progress(frac, label):
+            self.after(0, lambda: self.java_scan_label.configure(text=label))
+
+        def work():
+            try:
+                path = download_java8(self.game_dir, self.log, progress)
+                def apply():
+                    self.java_entry.delete(0, "end")
+                    self.java_entry.insert(0, path)
+                    self.java_scan_label.configure(text=f"Java 8 installed: {path}")
+                self.after(0, apply)
+                self.status("Java 8 installed")
+            except Exception as e:
+                self.log(f"Java 8 download failed: {e}")
+                self.after(0, lambda: self.java_scan_label.configure(
+                    text=f"Java 8 download failed: {e}"))
+        threading.Thread(target=work, daemon=True).start()
 
     def save_settings(self):
         self.game_dir = self.gamedir_entry.get().strip() or self.game_dir
@@ -768,6 +1016,8 @@ class App(ctk.CTk):
         try:
             # java check
             java = self.cfg["java_path"] or None
+            if not java:
+                java = find_runtime_java(self.game_dir)
             if not java:
                 jp, warn = detect_java()
                 java = jp
