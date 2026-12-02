@@ -44,6 +44,9 @@ jobs:
             grep -nE "error:|FAILURE:|What went wrong|Caused by:|Execution failed|> Task .*FAILED|Could not resolve" build.log | tail -n 120 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          grep -nE "error:|FAILURE:|What went wrong|Caused by:|Execution failed|> Task .*FAILED|Could not resolve" build.log | tail -n 30 | while IFS= read -r line; do
+            echo "::error title=Gradle compilation::$line"
+          done
 
       - name: Prepare release assets
         working-directory: .
