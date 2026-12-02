@@ -106,6 +106,16 @@ tasks.shadowJar {
     destinationDirectory.set(layout.buildDirectory.dir("intermediates"))
     archiveClassifier.set("non-obfuscated-with-deps")
     configurations = listOf(shadowImpl)
+
+    // Keep the jar small: drop the Mixin annotation-processor tooling that
+    // gets dragged in with the shaded Mixin library by mistake.
+    exclude("org/spongepowered/tools/**")
+    exclude("**/package.html")
+    exclude("META-INF/services/*obfuscation*")
+    exclude("META-INF/services/org.spongepowered.tools.obfuscation.service.ObfuscationService")
+    exclude("META-INF/*.SF")
+    exclude("META-INF/*.RSA")
+    exclude("META-INF/*.DSA")
 }
 
 tasks.assemble.get().dependsOn(tasks.remapJar)

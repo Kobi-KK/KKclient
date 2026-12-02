@@ -33,6 +33,8 @@ DEFAULT_CONFIG = {
     "ram_gb": 2,
     "java_path": "",
     "close_on_start": False,
+    "channel": "nightly",
+    "launch_vanilla": False,
 }
 
 def load_config(game_dir):
@@ -171,28 +173,157 @@ def install_forge(game_dir, log, java):
         pass
     return forge_dir_name
 
-def install_client_mod(game_dir, log):
+MANIFEST_ASSET_URL = f"https://github.com/{GITHUB_REPO}/releases/download/nightly/manifest.json"
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def get_client_manifest(channel, log):
+    r = SESSION.get(MANIFEST_ASSET_URL, timeout=30,
+                    headers={"Cache-Control": "no-cache"})
+    r.raise_for_status()
+    data = r.json()
+    channels = data.get("channels", {})
+    entry = channels.get(channel) or channels.get("nightly") or channels.get("stable")
+    if not entry:
+        raise RuntimeError("No usable channel in manifest")
+    return entry
+
+def client_dir(game_dir):
+    return os.path.join(game_dir, "kkclient")
+
+def installed_client_version(game_dir):
+    p = os.path.join(client_dir(game_dir), "version.txt")
     try:
-        api = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-        r = requests.get(api, timeout=30)
-        r.raise_for_status()
-        data = r.json()
-        asset = None
-        for a in data.get("assets", []):
-            if a.get("name", "").endswith(".jar"):
-                asset = a
-                break
-        if not asset:
-            log("No client jar found in latest release; skipping mod install")
-            return
-        mods_dir = os.path.join(game_dir, "mods")
-        os.makedirs(mods_dir, exist_ok=True)
-        dest = os.path.join(mods_dir, asset["name"])
-        log(f"Downloading client mod {asset['name']}...")
-        download_file(asset["browser_download_url"], dest)
-        log("Client mod installed to mods/")
+        with open(p, "r", encoding="utf-8") as f:
+            return f.read().strip() or None
+    except Exception:
+        return None
+
+def installed_client_jar(game_dir):
+    d = client_dir(game_dir)
+    if not os.path.isdir(d):
+        return None
+    jars = [os.path.join(d, f) for f in os.listdir(d)
+            if f.startswith("kkclient-") and f.endswith(".jar")]
+    if not jars:
+        return None
+    return max(jars, key=os.path.getmtime)
+
+def install_client_mod(game_dir, channel, log, progress_cb=None):
+    """Fetch the manifest, update the client jar, deploy it to mods/.
+
+    Returns the path of the client jar now in mods/, or None on failure
+    when nothing is installed.
+    """
+    kdir = client_dir(game_dir)
+    mods_dir = os.path.join(game_dir, "mods")
+    os.makedirs(kdir, exist_ok=True)
+    os.makedirs(mods_dir, exist_ok=True)
+
+    if progress_cb:
+        progress_cb(0.0, "Checking KKclient...")
+
+    installed_ver = installed_client_version(game_dir)
+    jar_path = installed_client_jar(game_dir)
+    use_existing = False
+
+    try:
+        entry = get_client_manifest(channel, log)
+        version = entry.get("version", "?")
+        url = entry["url"]
+        sha = entry.get("sha256")
+        log(f"KKclient {version} ({channel}) available")
+
+        if installed_ver == version and jar_path and os.path.exists(jar_path):
+            log(f"KKclient {version} already installed")
+        else:
+            if progress_cb:
+                progress_cb(0.2, f"Downloading KKclient {version}...")
+            dest = os.path.join(kdir, f"kkclient-{version}.jar")
+            download_file(url, dest)
+            if sha and sha256_file(dest).lower() != sha.lower():
+                try:
+                    os.remove(dest)
+                except Exception:
+                    pass
+                raise RuntimeError("SHA256 mismatch for client jar")
+            # remove previous versions (keep disk use small)
+            for f in os.listdir(kdir):
+                p = os.path.join(kdir, f)
+                if f.endswith(".jar") and p != dest:
+                    try:
+                        os.remove(p)
+                    except Exception:
+                        pass
+            with open(os.path.join(kdir, "version.txt"), "w", encoding="utf-8") as f:
+                f.write(version)
+            installed_ver = version
+            jar_path = dest
+            log(f"Downloaded KKclient {version}")
+        log(f"Installed client: {installed_ver}")
     except Exception as e:
-        log(f"Client mod download skipped: {e}")
+        log(f"Client update check failed: {e}")
+        if not jar_path or not os.path.exists(jar_path):
+            raise RuntimeError(
+                "Could not reach the KKclient manifest and no client is installed. "
+                "Check your connection and try again."
+            )
+        log(f"Offline fallback: using installed {os.path.basename(jar_path)}")
+        use_existing = True
+
+    if not jar_path or not os.path.exists(jar_path):
+        raise RuntimeError("KKclient jar is missing")
+
+    # Deploy into mods/ under a stable name so old versions never pile up.
+    target = os.path.join(mods_dir, "kkclient.jar")
+    try:
+        if not os.path.exists(target) or sha256_file(target) != sha256_file(jar_path):
+            shutil.copyfile(jar_path, target)
+        for f in os.listdir(mods_dir):
+            if f != "kkclient.jar" and f.startswith("kkclient") and f.endswith(".jar"):
+                try:
+                    os.remove(os.path.join(mods_dir, f))
+                except Exception:
+                    pass
+    except Exception as e:
+        log(f"Could not deploy client to mods/: {e}")
+
+    if progress_cb:
+        progress_cb(1.0, "KKclient ready")
+    return target
+
+
+def merge_version_json(parent, child):
+    merged = dict(parent)
+    for k, v in child.items():
+        if k == "libraries":
+            continue
+        merged[k] = v
+    merged["libraries"] = list(parent.get("libraries", [])) + list(child.get("libraries", []))
+    return merged
+
+
+def resolve_version_json(game_dir, vjson, log):
+    """Resolve inheritsFrom chains so Forge's JSON also includes vanilla libs."""
+    seen = set()
+    while vjson.get("inheritsFrom"):
+        pid = vjson["inheritsFrom"]
+        if pid in seen:
+            break
+        seen.add(pid)
+        p = os.path.join(game_dir, "versions", pid, pid + ".json")
+        if not os.path.exists(p):
+            log(f"Parent version {pid} not found; using partial JSON")
+            break
+        with open(p, "r", encoding="utf-8") as f:
+            parent = json.load(f)
+        vjson = merge_version_json(parent, vjson)
+    return vjson
 ASSET_BASE = "https://resources.download.minecraft.net"
 
 def find_version_entry():
@@ -529,6 +660,17 @@ class App(ctk.CTk):
         self.close_toggle = ctk.CTkSwitch(f, text="Close launcher when game starts", progress_color=self.ACCENT)
         self.close_toggle.pack(anchor="w", padx=30, pady=10)
 
+        # channel
+        ctk.CTkLabel(f, text="Client channel", text_color=self.MUTED, font=("Minecraft", 12)).pack(anchor="w", padx=30)
+        self.channel_menu = ctk.CTkOptionMenu(f, values=["stable", "nightly"], width=160,
+                                              fg_color=self.PANEL, button_color=self.ACCENT,
+                                              button_hover_color="#5a4bd1", text_color=self.TEXT)
+        self.channel_menu.pack(anchor="w", padx=30, pady=(0, 10))
+
+        # vanilla debug
+        self.vanilla_toggle = ctk.CTkSwitch(f, text="Launch vanilla 1.8.9 (debug)", progress_color=self.ACCENT)
+        self.vanilla_toggle.pack(anchor="w", padx=30, pady=10)
+
         ctk.CTkButton(f, text="Save", fg_color=self.ACCENT, width=120, command=self.save_settings).pack(anchor="w", padx=30, pady=20)
         return f
 
@@ -556,6 +698,9 @@ class App(ctk.CTk):
         self.gamedir_entry.insert(0, self.game_dir)
         if self.cfg.get("close_on_start"):
             self.close_toggle.select()
+        self.channel_menu.set(self.cfg.get("channel", "nightly"))
+        if self.cfg.get("launch_vanilla"):
+            self.vanilla_toggle.select()
 
     def browse_java(self):
         p = filedialog.askopenfilename(title="Select java executable", filetypes=[("Executable", "*.exe"), ("All", "*.*")])
@@ -571,6 +716,8 @@ class App(ctk.CTk):
             "ram_gb": int(self.ram_slider.get()),
             "java_path": self.java_entry.get().strip(),
             "close_on_start": bool(self.close_toggle.get()),
+            "channel": self.channel_menu.get(),
+            "launch_vanilla": bool(self.vanilla_toggle.get()),
         }
         save_config(self.game_dir, self.cfg)
         self.log("Settings saved")
@@ -631,17 +778,25 @@ class App(ctk.CTk):
                 self.set_progress(d / max(t, 1))
             install_assets(self.game_dir, vjson, self.log, asset_progress)
 
-            self.status("Updating KKclient mod...")
-            install_client_mod(self.game_dir, self.log)
+            if self.cfg.get("launch_vanilla"):
+                self.log("Debug: launching vanilla 1.8.9 (KKclient disabled)")
+            else:
+                self.status("Installing Forge...")
+                forge_name = install_forge(self.game_dir, self.log, java)
+                if forge_name:
+                    vjson_path = os.path.join(self.game_dir, "versions", forge_name, forge_name + ".json")
+                    if os.path.exists(vjson_path):
+                        with open(vjson_path, "r", encoding="utf-8") as f:
+                            vjson = json.load(f)
+                        vjson = resolve_version_json(self.game_dir, vjson, self.log)
+                        self.log("Using Forge version JSON")
 
-            self.status("Installing Forge...")
-            forge_name = install_forge(self.game_dir, self.log, java)
-            if forge_name:
-                vjson_path = os.path.join(self.game_dir, "versions", forge_name, forge_name + ".json")
-                if os.path.exists(vjson_path):
-                    with open(vjson_path, "r", encoding="utf-8") as f:
-                        vjson = json.load(f)
-                    self.log("Using Forge version JSON")
+                self.status("Updating KKclient...")
+                def client_progress(frac, label):
+                    self.set_progress(frac)
+                    self.status(label)
+                install_client_mod(self.game_dir, self.cfg.get("channel", "nightly"),
+                                   self.log, client_progress)
 
             self.status("Launching...")
             cmd = build_command(self.game_dir, vjson, self.cfg)

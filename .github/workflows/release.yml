@@ -1,0 +1,98 @@
+name: Release KKclient
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Prepare release assets
+        working-directory: .
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          JAR=$(ls client/build/libs/kkclient-*.jar | head -n 1)
+          cp "$JAR" ./kkclient.jar
+          VERSION=$(grep '^version' client/gradle.properties | cut -d= -f2 | tr -d ' ')
+          SHA=$(sha256sum ./kkclient.jar | cut -d' ' -f1)
+          echo "$SHA  kkclient.jar" > ./kkclient.jar.sha256
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          REPO="$REPO" TAG="$TAG" VERSION="$VERSION" SHA="$SHA" python3 - <<'PY'
+          import json, os
+          repo = os.environ["REPO"]
+          version = os.environ["VERSION"]
+          sha = os.environ["SHA"]
+          tag = os.environ["TAG"]
+          def entry(t):
+              return {
+                  "version": version,
+                  "url": f"https://github.com/{repo}/releases/download/{t}/kkclient.jar",
+                  "sha256": sha,
+                  "mc": "1.8.9",
+              }
+          manifest = {
+              "latest": version,
+              "channels": {
+                  "stable": entry(tag if tag.startswith("v") else "nightly"),
+                  "nightly": entry("nightly"),
+              },
+          }
+          with open("manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Publish nightly pre-release
+        if: startsWith(github.ref, 'refs/heads/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: KKclient nightly
+          prerelease: true
+          make_latest: false
+          files: |
+            kkclient.jar
+            kkclient.jar.sha256
+            manifest.json
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: KKclient ${{ github.ref_name }}
+          prerelease: false
+          make_latest: true
+          files: |
+            kkclient.jar
+            kkclient.jar.sha256
+            manifest.json
