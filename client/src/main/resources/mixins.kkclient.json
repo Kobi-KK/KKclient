@@ -6,6 +6,7 @@
   "refmap": "mixins.${modid}.refmap.json",
   "client": [
     "MixinEffectRenderer",
+    "MixinFontRenderer",
     "MixinGuiButton",
     "MixinGuiMainMenu"
   ],

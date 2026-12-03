@@ -35,6 +35,12 @@ public final class Draw {
 
     /** Forces an untextured, blended, white state regardless of GL cache drift. */
     private static void beginShape() {
+        // Also clear the bound texture: if a driver or shader still samples a
+        // texture, it samples the empty default texture instead of the block
+        // atlas. This also resets GlStateManager's binding cache so the font
+        // renderer is guaranteed to bind its own atlas afterwards.
+        GlStateManager.bindTexture(0);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GlStateManager.disableTexture2D();      // fix the cache to "disabled"
         GL11.glDisable(GL11.GL_TEXTURE_2D);     // and force the real GL state
         GlStateManager.enableBlend();

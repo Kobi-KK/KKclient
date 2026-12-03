@@ -111,7 +111,7 @@ public final class ModuleManager {
         // ------------------------------------------------------------ Performance
         add("motionblur", "Motion Blur", "Smooth frame trails. Costs some GPU time.", CAT_PERFORMANCE, false);
         add("fullbright", "Full Bright", "Removes darkness without using night vision.", CAT_PERFORMANCE, false);
-        add("fpsboost", "FPS Boost", "Low-end preset: minimal particles, no clouds, shadows or fancy light.", CAT_PERFORMANCE, false);
+        add("fpsboost", "FPS Boost", "Low-end preset: 4 chunks, minimal particles, no clouds, shadows or fancy light.", CAT_PERFORMANCE, false);
         add("fogcustomizer", "Fog Customizer", "Removes distance fog for a clearer view.", CAT_PERFORMANCE, false);
         add("fovchanger", "FOV Changer", "Extra field of view options.", CAT_PERFORMANCE, false);
         add("particlechanger", "Particle Changer", "Removes new particles for a solid FPS boost.", CAT_PERFORMANCE, false);

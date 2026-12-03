@@ -8,6 +8,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 /**
  * Cheap feedback motion blur.
@@ -86,6 +87,7 @@ public final class MotionBlur {
         } catch (RuntimeException ignored) {
             // Never let a driver quirk break rendering.
         } finally {
+            GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
             GlStateManager.color(1f, 1f, 1f, 1f);
             GlStateManager.bindTexture(0);
             if (!textureWasOn) {
@@ -111,7 +113,15 @@ public final class MotionBlur {
     }
 
     private void drawBlur(int screenWidth, int screenHeight) {
-        GlStateManager.color(1f, 1f, 1f, OPACITY);
+        // The default framebuffer's alpha channel is often zero, so modulating
+        // by the texture alpha would make the whole trail invisible. Blend
+        // with a constant alpha instead - that works with any framebuffer.
+        GlStateManager.enableBlend();
+        GL11.glEnable(GL11.GL_BLEND);
+        GL14.glBlendColor(0f, 0f, 0f, OPACITY);
+        GL11.glBlendFunc(GL14.GL_CONSTANT_ALPHA, GL14.GL_ONE_MINUS_CONSTANT_ALPHA);
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
         GL11.glBegin(GL11.GL_QUADS);
         GL11.glTexCoord2f(0f, 1f);
         GL11.glVertex2f(0f, 0f);

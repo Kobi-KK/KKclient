@@ -42,6 +42,7 @@ public final class ClientEvents {
     private int savedParticles;
     private int savedClouds;
     private int savedAmbientOcclusion;
+    private int savedRenderDistance;
     private boolean savedFancyGraphics;
     private boolean savedEntityShadows;
 
@@ -200,6 +201,7 @@ public final class ClientEvents {
             this.savedParticles = mc.gameSettings.particleSetting;
             this.savedClouds = mc.gameSettings.clouds;
             this.savedAmbientOcclusion = mc.gameSettings.ambientOcclusion;
+            this.savedRenderDistance = mc.gameSettings.renderDistanceChunks;
             this.savedFancyGraphics = mc.gameSettings.fancyGraphics;
             this.savedEntityShadows = mc.gameSettings.entityShadows;
 
@@ -208,6 +210,9 @@ public final class ClientEvents {
             mc.gameSettings.ambientOcclusion = 0;
             mc.gameSettings.fancyGraphics = false;
             mc.gameSettings.entityShadows = false;
+            if (this.savedRenderDistance > 4) {
+                mc.gameSettings.renderDistanceChunks = 4;
+            }
             this.fpsBoostApplied = true;
             try {
                 mc.renderGlobal.loadRenderers();
@@ -218,6 +223,7 @@ public final class ClientEvents {
             mc.gameSettings.particleSetting = this.savedParticles;
             mc.gameSettings.clouds = this.savedClouds;
             mc.gameSettings.ambientOcclusion = this.savedAmbientOcclusion;
+            mc.gameSettings.renderDistanceChunks = this.savedRenderDistance;
             mc.gameSettings.fancyGraphics = this.savedFancyGraphics;
             mc.gameSettings.entityShadows = this.savedEntityShadows;
             this.fpsBoostApplied = false;
