@@ -17,7 +17,8 @@ public class MixinEffectRenderer {
 
     @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true)
     private void kkclient$particleChanger(EntityFX effect, CallbackInfo ci) {
-        if (ModuleManager.isEnabled("particlechanger")) {
+        if (ModuleManager.isEnabled("particlechanger")
+                || ModuleManager.isEnabled("fpsboost")) {
             ci.cancel();
         }
     }

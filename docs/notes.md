@@ -46,7 +46,7 @@ Performance: FPS Boost, Full Bright, Fog Customizer, Particle Changer, Motion Bl
 
 Utility: Zoom (**hold C**).
 
-**FPS Boost** is a one-click low-end preset: 4 chunk render distance, minimal
+**FPS Boost** is a one-click low-end preset: 4 chunk render distance, no new
 particles, no clouds, no entity shadows and fast lighting. It restores your old
 video settings when disabled. Motion Blur trails the previous frame; it is off by
 default because it costs a full-screen copy per frame on weak GPUs.
