@@ -5,7 +5,12 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Small reusable drawing helpers for the KKclient UI.
- * Cheap, immediate-mode GL only (no textures, no framebuffers).
+ *
+ * Only immediate-mode GL with no textures. Every shape forces the texture unit
+ * off with both GlStateManager <em>and</em> raw GL. Some resource packs and mods
+ * change GL state behind GlStateManager's cache; if the cache thinks textures
+ * are already off we would otherwise draw textured quads using the last atlas
+ * coordinates, which shows up as random sprite fragments in the HUD.
  */
 public final class Draw {
 
@@ -25,14 +30,30 @@ public final class Draw {
         float r = ((c >> 16) & 0xFF) / 255f;
         float g = ((c >> 8) & 0xFF) / 255f;
         float b = (c & 0xFF) / 255f;
-        GL11.glColor4f(r, g, b, a);
+        GlStateManager.color(r, g, b, a);
+    }
+
+    /** Forces an untextured, blended, white state regardless of GL cache drift. */
+    private static void beginShape() {
+        GlStateManager.disableTexture2D();      // fix the cache to "disabled"
+        GL11.glDisable(GL11.GL_TEXTURE_2D);     // and force the real GL state
+        GlStateManager.enableBlend();
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GlStateManager.disableLighting();
+        GL11.glDisable(GL11.GL_LIGHTING);
+    }
+
+    /** Restores a texture-enabled, white state for the font / item renderers. */
+    private static void endShape() {
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GlStateManager.enableTexture2D();
     }
 
     /** Vertical gradient between two ARGB colors. */
     public static void gradient(int x1, int y1, int x2, int y2, int top, int bottom) {
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         GL11.glShadeModel(GL11.GL_SMOOTH);
         GL11.glBegin(GL11.GL_QUADS);
         setColor(top);
@@ -43,15 +64,12 @@ public final class Draw {
         GL11.glVertex2f(x1, y2);
         GL11.glEnd();
         GL11.glShadeModel(GL11.GL_FLAT);
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
     /** Flat rectangle. */
     public static void rect(float x, float y, float w, float h, int color) {
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         setColor(color);
         GL11.glBegin(GL11.GL_QUADS);
         GL11.glVertex2f(x, y);
@@ -59,8 +77,7 @@ public final class Draw {
         GL11.glVertex2f(x + w, y + h);
         GL11.glVertex2f(x, y + h);
         GL11.glEnd();
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
     /** Rounded rectangle via a convex polygon with arc corners. */
@@ -69,9 +86,7 @@ public final class Draw {
             return;
         }
         float r = Math.min(radius, Math.min(w, h) / 2f);
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         setColor(color);
 
         GL11.glBegin(GL11.GL_POLYGON);
@@ -82,8 +97,7 @@ public final class Draw {
         arc(x + r, y + h - r, r, 90, 180, segments);
         GL11.glEnd();
 
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
     private static void arc(float cx, float cy, float r, float startDeg, float endDeg, int segments) {
@@ -114,17 +128,14 @@ public final class Draw {
         if (xs == null || ys == null || xs.length < 3 || xs.length != ys.length) {
             return;
         }
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         setColor(color);
         GL11.glBegin(GL11.GL_POLYGON);
         for (int i = 0; i < xs.length; i++) {
             GL11.glVertex2f(xs[i], ys[i]);
         }
         GL11.glEnd();
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
     /** Closed polygon outline. */
@@ -132,9 +143,7 @@ public final class Draw {
         if (xs == null || ys == null || xs.length < 2 || xs.length != ys.length) {
             return;
         }
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         GL11.glLineWidth(width);
         setColor(color);
         GL11.glBegin(GL11.GL_LINE_LOOP);
@@ -143,14 +152,11 @@ public final class Draw {
         }
         GL11.glEnd();
         GL11.glLineWidth(1f);
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
     public static void line(float x1, float y1, float x2, float y2, int color, float width) {
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         GL11.glLineWidth(width);
         setColor(color);
         GL11.glBegin(GL11.GL_LINES);
@@ -158,8 +164,7 @@ public final class Draw {
         GL11.glVertex2f(x2, y2);
         GL11.glEnd();
         GL11.glLineWidth(1f);
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
     /** Filled circle (triangle fan). */
@@ -167,9 +172,7 @@ public final class Draw {
         if (radius <= 0f) {
             return;
         }
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        beginShape();
         setColor(color);
         GL11.glBegin(GL11.GL_TRIANGLE_FAN);
         GL11.glVertex2f(cx, cy);
@@ -179,11 +182,10 @@ public final class Draw {
             GL11.glVertex2d(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
         }
         GL11.glEnd();
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
+        endShape();
     }
 
-    /** Regular polygon outline (used for the KK hexagon logo). */
+    /** Regular polygon outline (logo, gear). */
     public static void regularPolygon(float cx, float cy, float radius, int sides,
                                       int color, float width) {
         float[] xs = new float[sides];

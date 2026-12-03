@@ -29,6 +29,11 @@ PERF / UTIL / COSM tabs, a search box and a green/red ENABLED/DISABLED bar on
 every card. Click a card to toggle that module. Toggles are saved to
 `config/kkclient-modules.properties`.
 
+The title screen is intentionally minimal: **PLAY**, **MULTIPLAYER**, **QUIT**,
+a small mods-grid button in the bottom-left and a gear button in the bottom-right
+that opens the video settings. The KKclient wordmark is text for now and will be
+replaced by the supplied logo.
+
 ## Live modules
 
 HUD: FPS, CPS, Coordinates, Direction HUD, Clock, Memory Usage, Ping, Key Strokes,
@@ -37,9 +42,14 @@ Combo Counter, Reach Display, PvP Info, Item Counter.
 
 PvP: Toggle Sprint, Snaplook (**hold X**).
 
-Performance: Full Bright, Fog Customizer, Particle Changer, Motion Blur.
+Performance: FPS Boost, Full Bright, Fog Customizer, Particle Changer, Motion Blur.
 
 Utility: Zoom (**hold C**).
+
+**FPS Boost** is a one-click low-end preset: minimal particles, no clouds, no
+entity shadows and fast lighting. It restores your old video settings when
+disabled. Motion Blur trails the previous frame; it is off by default because it
+costs a full-screen copy per frame on weak GPUs.
 
 ## Performance
 

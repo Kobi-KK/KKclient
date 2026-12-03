@@ -6,6 +6,7 @@ import com.kkclient.ui.Draw;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.potion.Potion;
@@ -14,6 +15,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -46,6 +48,19 @@ public final class HudOverlay {
         if (this.sessionStart == 0L) {
             this.sessionStart = System.currentTimeMillis();
         }
+
+        // Draw the HUD with a clean, predictable GL state. Raw GL is used next
+        // to GlStateManager so a desynced cache cannot leave textures on.
+        boolean depthWasOn = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean lightingWasOn = GL11.glIsEnabled(GL11.GL_LIGHTING);
+        GlStateManager.disableDepth();
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GlStateManager.disableLighting();
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GlStateManager.enableBlend();
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GlStateManager.color(1f, 1f, 1f, 1f);
 
         updateFps();
         ScaledResolution resolution = event.resolution;
@@ -132,6 +147,17 @@ public final class HudOverlay {
         }
         if (ModuleManager.isEnabled("keystrokes")) {
             drawKeystrokes(font, resolution);
+        }
+
+        GlStateManager.bindTexture(0);
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        if (depthWasOn) {
+            GlStateManager.enableDepth();
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
+        }
+        if (lightingWasOn) {
+            GlStateManager.enableLighting();
+            GL11.glEnable(GL11.GL_LIGHTING);
         }
     }
 

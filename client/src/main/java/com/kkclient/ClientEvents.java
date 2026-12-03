@@ -38,6 +38,13 @@ public final class ClientEvents {
     private boolean rightShiftDown;
     private float savedGamma = Float.NaN;
 
+    private boolean fpsBoostApplied;
+    private int savedParticles;
+    private int savedClouds;
+    private int savedAmbientOcclusion;
+    private boolean savedFancyGraphics;
+    private boolean savedEntityShadows;
+
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -52,6 +59,7 @@ public final class ClientEvents {
         this.rightShiftDown = down;
 
         updateFullBright(mc);
+        updateFpsBoost(mc);
 
         if (combo > 0 && System.currentTimeMillis() - lastHit > 3000L) {
             combo = 0;
@@ -178,6 +186,46 @@ public final class ClientEvents {
         } else if (!Float.isNaN(this.savedGamma)) {
             mc.gameSettings.gammaSetting = this.savedGamma;
             this.savedGamma = Float.NaN;
+        }
+    }
+
+    /**
+     * One-click low-end preset. Saves the player's video settings the first
+     * time it is enabled and restores them when it is switched off.
+     */
+    private void updateFpsBoost(Minecraft mc) {
+        boolean enabled = ModuleManager.isEnabled("fpsboost")
+                && mc.theWorld != null && mc.renderGlobal != null;
+        if (enabled && !this.fpsBoostApplied) {
+            this.savedParticles = mc.gameSettings.particleSetting;
+            this.savedClouds = mc.gameSettings.clouds;
+            this.savedAmbientOcclusion = mc.gameSettings.ambientOcclusion;
+            this.savedFancyGraphics = mc.gameSettings.fancyGraphics;
+            this.savedEntityShadows = mc.gameSettings.entityShadows;
+
+            mc.gameSettings.particleSetting = 2;
+            mc.gameSettings.clouds = 0;
+            mc.gameSettings.ambientOcclusion = 0;
+            mc.gameSettings.fancyGraphics = false;
+            mc.gameSettings.entityShadows = false;
+            this.fpsBoostApplied = true;
+            try {
+                mc.renderGlobal.loadRenderers();
+            } catch (RuntimeException ignored) {
+                // World may be changing; settings still apply to new chunks.
+            }
+        } else if (!enabled && this.fpsBoostApplied) {
+            mc.gameSettings.particleSetting = this.savedParticles;
+            mc.gameSettings.clouds = this.savedClouds;
+            mc.gameSettings.ambientOcclusion = this.savedAmbientOcclusion;
+            mc.gameSettings.fancyGraphics = this.savedFancyGraphics;
+            mc.gameSettings.entityShadows = this.savedEntityShadows;
+            this.fpsBoostApplied = false;
+            try {
+                mc.renderGlobal.loadRenderers();
+            } catch (RuntimeException ignored) {
+                // Ignore.
+            }
         }
     }
 }

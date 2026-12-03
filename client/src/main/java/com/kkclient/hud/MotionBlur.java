@@ -2,6 +2,7 @@ package com.kkclient.hud;
 
 import com.kkclient.module.ModuleManager;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
@@ -9,16 +10,16 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Cheap framebuffer-based motion blur.
+ * Cheap feedback motion blur.
  *
- * The previous blended frame is kept in a texture, drawn back over the world
- * with an alpha, and the result is copied again for the next frame. That
- * feedback loop produces the trailing effect without shaders or extra FBOs.
- * Disabled by default because it costs a full-screen copy per frame.
+ * The previous frame is kept in a texture and drawn over the new world with an
+ * alpha before the HUD is drawn. The result is copied back each frame, which
+ * produces trailing frames. Runs in the 2D overlay projection: Pre(ALL) fires
+ * before Forge calls setupOverlayRendering(), so we have to call it ourselves.
  */
 public final class MotionBlur {
 
-    private static final float OPACITY = 0.45f;
+    private static final float OPACITY = 0.55f;
 
     private int texture = -1;
     private int textureWidth;
@@ -42,9 +43,27 @@ public final class MotionBlur {
             return;
         }
 
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_TEXTURE_BIT);
+        ScaledResolution resolution = new ScaledResolution(mc);
+        boolean depthWasOn = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean blendWasOn = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean textureWasOn = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
+        boolean lightingWasOn = GL11.glIsEnabled(GL11.GL_LIGHTING);
+
         try {
+            // Pre(ALL) happens before the GUI projection exists. Set it up now;
+            // Forge sets it again immediately afterwards.
+            mc.entityRenderer.setupOverlayRendering();
+            GlStateManager.disableDepth();
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GlStateManager.disableLighting();
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GlStateManager.enableBlend();
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GlStateManager.color(1f, 1f, 1f, 1f);
+
             GlStateManager.enableTexture2D();
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
             if (this.texture == -1) {
                 this.texture = GL11.glGenTextures();
             }
@@ -60,22 +79,38 @@ public final class MotionBlur {
                         GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
                 this.textureWidth = width;
                 this.textureHeight = height;
-                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
             } else {
-                drawBlur(event.resolution.getScaledWidth(), event.resolution.getScaledHeight());
-                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+                drawBlur(resolution.getScaledWidth(), resolution.getScaledHeight());
             }
+            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
         } catch (RuntimeException ignored) {
-            // Never let a driver quirk break the HUD.
+            // Never let a driver quirk break rendering.
         } finally {
             GlStateManager.color(1f, 1f, 1f, 1f);
-            GL11.glPopAttrib();
+            GlStateManager.bindTexture(0);
+            if (!textureWasOn) {
+                GlStateManager.disableTexture2D();
+                GL11.glDisable(GL11.GL_TEXTURE_2D);
+            } else {
+                GlStateManager.enableTexture2D();
+                GL11.glEnable(GL11.GL_TEXTURE_2D);
+            }
+            if (!blendWasOn) {
+                GlStateManager.disableBlend();
+                GL11.glDisable(GL11.GL_BLEND);
+            }
+            if (lightingWasOn) {
+                GlStateManager.enableLighting();
+                GL11.glEnable(GL11.GL_LIGHTING);
+            }
+            if (depthWasOn) {
+                GlStateManager.enableDepth();
+                GL11.glEnable(GL11.GL_DEPTH_TEST);
+            }
         }
     }
 
     private void drawBlur(int screenWidth, int screenHeight) {
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GlStateManager.color(1f, 1f, 1f, OPACITY);
         GL11.glBegin(GL11.GL_QUADS);
         GL11.glTexCoord2f(0f, 1f);
