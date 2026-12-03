@@ -58,21 +58,25 @@ public class KKButton extends GuiButton {
     }
 
     private static void paint(Minecraft mc, GuiButton button, float amount) {
-        int fillAlpha = (int) (Draw.lerp(0.065f, 0.18f, amount) * 255);
-        Draw.roundedRect(button.xPosition, button.yPosition, button.width, button.height, 6f,
-                Draw.color(255, 255, 255, fillAlpha));
+        int borderAlpha = (int) (Draw.lerp(0.10f, 0.38f, amount) * 255);
+        Draw.roundedRect(button.xPosition, button.yPosition, button.width, button.height,
+                3.5f, Draw.color(255, 255, 255, borderAlpha));
 
-        int borderAlpha = (int) (Draw.lerp(0.15f, 0.42f, amount) * 255);
-        Draw.rect(button.xPosition + 4, button.yPosition, button.width - 8, 1,
-                Draw.color(255, 255, 255, borderAlpha));
+        int fillAlpha = (int) (Draw.lerp(0.88f, 0.94f, amount) * 255);
+        Draw.roundedRect(button.xPosition + 1, button.yPosition + 1,
+                button.width - 2, button.height - 2, 3f, Draw.color(14, 16, 21, fillAlpha));
+
+        int overlayAlpha = (int) (Draw.lerp(0.015f, 0.075f, amount) * 255);
+        Draw.roundedRect(button.xPosition + 1, button.yPosition + 1,
+                button.width - 2, button.height - 2, 3f, Draw.color(255, 255, 255, overlayAlpha));
 
         int textColor;
         if (!button.enabled) {
-            textColor = 0xFF6C6C6C;
+            textColor = 0xFF62626C;
         } else if (amount > 0.45f) {
             textColor = 0xFFFFFFFF;
         } else {
-            textColor = 0xFFD8D8D8;
+            textColor = 0xFFD5D5DC;
         }
         int textWidth = mc.fontRendererObj.getStringWidth(button.displayString);
         mc.fontRendererObj.drawStringWithShadow(button.displayString,

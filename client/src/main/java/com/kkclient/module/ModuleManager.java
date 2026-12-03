@@ -106,14 +106,14 @@ public final class ModuleManager {
         add("hitcolor", "Hit Color", "Colour entities red when they are hit.", CAT_PVP, false);
         add("hurtcam", "Hurt Cam", "Disables or changes the damage camera shake.", CAT_PVP, false);
         add("blockoutline", "Block Outline", "Custom block selection outline.", CAT_PVP, false);
-        add("snaplook", "Snaplook", "Instantly look backwards with a keybind.", CAT_PVP, false);
+        add("snaplook", "Snaplook", "Hold X to look behind you.", CAT_PVP, false);
 
         // ------------------------------------------------------------ Performance
         add("motionblur", "Motion Blur", "Smooth frame trails. Costs some GPU time.", CAT_PERFORMANCE, false);
         add("fullbright", "Full Bright", "Removes darkness without using night vision.", CAT_PERFORMANCE, false);
-        add("fogcustomizer", "Fog Customizer", "Change or remove distance fog.", CAT_PERFORMANCE, false);
+        add("fogcustomizer", "Fog Customizer", "Removes distance fog for a clearer view.", CAT_PERFORMANCE, false);
         add("fovchanger", "FOV Changer", "Extra field of view options.", CAT_PERFORMANCE, false);
-        add("particlechanger", "Particle Changer", "Scale down or hide particles for FPS.", CAT_PERFORMANCE, false);
+        add("particlechanger", "Particle Changer", "Removes new particles for a solid FPS boost.", CAT_PERFORMANCE, false);
         add("weatherchanger", "Weather Changer", "Client-side weather control.", CAT_PERFORMANCE, false);
         add("timechanger", "Time Changer", "Client-side time of day control.", CAT_PERFORMANCE, false);
         add("lighting", "Lighting", "Custom world lighting presets.", CAT_PERFORMANCE, false);
@@ -121,7 +121,7 @@ public final class ModuleManager {
 
         // ---------------------------------------------------------------- Utility
         add("freelook", "Freelook", "Look around without turning your character.", CAT_UTILITY, true);
-        add("zoom", "Zoom", "OptiFine-style zoom with a keybind.", CAT_UTILITY, true);
+        add("zoom", "Zoom", "Hold C to zoom in.", CAT_UTILITY, true);
         add("menublur", "Menu Blur", "Blurs the world behind menus.", CAT_UTILITY, true);
         add("packorganizer", "Pack Organizer", "Sort and search resource packs.", CAT_UTILITY, true);
         add("scrollabletooltips", "Scrollable Tooltips", "Scroll long item tooltips.", CAT_UTILITY, true);

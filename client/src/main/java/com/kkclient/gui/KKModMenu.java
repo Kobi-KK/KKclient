@@ -11,20 +11,32 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lunar-style in-game mod menu opened with Right Shift.
+ * Lunar-style card grid mod menu, opened with Right Shift.
  *
- * Categories live in a left sidebar and the toggles are a clipped, scrollable
- * list so the same screen works at every GUI scale.
+ * Tabs filter by category, the search box filters by name, and every card can
+ * be clicked to toggle its module. All drawing is clipped to the grid so
+ * nothing can leak onto the screen while scrolling.
  */
 public class KKModMenu extends GuiScreen {
 
-    private static final int ROW_HEIGHT = 30;
+    private static final int CARD_HEIGHT = 86;
+    private static final int CARD_GAP = 8;
+    private static final int FOOTER_HEIGHT = 16;
+
+    private static final String[] TAB_LABELS = {"ALL", "HUD", "PVP", "PERF", "UTIL", "COSM"};
+    private static final String[] TAB_CATEGORIES = {
+            ModuleManager.CAT_ALL, ModuleManager.CAT_HUD, ModuleManager.CAT_PVP,
+            ModuleManager.CAT_PERFORMANCE, ModuleManager.CAT_UTILITY, ModuleManager.CAT_COSMETICS
+    };
 
     private final GuiScreen parent;
     private String category = ModuleManager.CAT_ALL;
+    private String search = "";
+    private boolean searchFocused;
     private int scroll;
 
     public KKModMenu(GuiScreen parent) {
@@ -38,11 +50,11 @@ public class KKModMenu extends GuiScreen {
     // ------------------------------------------------------------------ layout
 
     private int panelWidth() {
-        return Math.min(this.width - 20, 540);
+        return Math.min(this.width - 16, 660);
     }
 
     private int panelHeight() {
-        return Math.min(this.height - 20, 348);
+        return Math.min(this.height - 16, 430);
     }
 
     private int panelX() {
@@ -53,37 +65,84 @@ public class KKModMenu extends GuiScreen {
         return (this.height - panelHeight()) / 2;
     }
 
-    private int sidebarWidth() {
-        return panelWidth() < 380 ? 88 : 104;
+    private int tabsY() {
+        return panelY() + 36;
     }
 
-    private int listX() {
-        return panelX() + sidebarWidth() + 12;
+    private int gridX() {
+        return panelX() + 12;
     }
 
-    private int listY() {
-        return panelY() + 52;
+    private int gridY() {
+        return panelY() + 62;
     }
 
-    private int listWidth() {
-        return panelWidth() - sidebarWidth() - 24;
+    private int gridWidth() {
+        return panelWidth() - 24;
     }
 
-    private int listHeight() {
-        return panelHeight() - 52 - 26;
+    private int gridHeight() {
+        return panelHeight() - 62 - FOOTER_HEIGHT - 8;
     }
 
-    private int categoryY(int index) {
-        return panelY() + 54 + index * 22;
+    private boolean showSearch() {
+        return panelWidth() >= 470;
+    }
+
+    private int searchWidth() {
+        return 132;
+    }
+
+    private int searchX() {
+        return panelX() + panelWidth() - 14 - searchWidth();
+    }
+
+    private int searchY() {
+        return tabsY();
+    }
+
+    private int columns() {
+        int w = panelWidth();
+        if (w >= 560) {
+            return 3;
+        }
+        return w >= 350 ? 2 : 1;
+    }
+
+    private int cardWidth() {
+        int cols = columns();
+        return (gridWidth() - (cols - 1) * CARD_GAP) / cols;
     }
 
     private List<Module> visibleModules() {
-        return ModuleManager.byCategory(this.category);
+        List<Module> base = ModuleManager.byCategory(this.category);
+        if (this.search.trim().isEmpty()) {
+            return base;
+        }
+        String needle = this.search.trim().toLowerCase();
+        List<Module> result = new ArrayList<Module>();
+        for (Module module : base) {
+            if (module.getName().toLowerCase().contains(needle)
+                    || module.getDescription().toLowerCase().contains(needle)
+                    || module.getCategory().toLowerCase().contains(needle)) {
+                result.add(module);
+            }
+        }
+        return result;
+    }
+
+    private int rows(int count) {
+        int cols = columns();
+        return (count + cols - 1) / cols;
+    }
+
+    private int contentHeight() {
+        int rows = rows(visibleModules().size());
+        return rows <= 0 ? 0 : rows * CARD_HEIGHT + (rows - 1) * CARD_GAP;
     }
 
     private int maxScroll() {
-        int content = visibleModules().size() * ROW_HEIGHT;
-        return Math.max(0, content - listHeight());
+        return Math.max(0, contentHeight() - gridHeight());
     }
 
     private void clampScroll() {
@@ -105,24 +164,198 @@ public class KKModMenu extends GuiScreen {
         int pw = panelWidth();
         int ph = panelHeight();
 
-        Draw.rect(0, 0, this.width, this.height, 0xB80A0A0E);
-        Draw.roundedRect(px - 1, py - 1, pw + 2, ph + 2, 12f, 0x22FFFFFF);
-        Draw.roundedRect(px, py, pw, ph, 11f, 0xF5121217);
+        Draw.rect(0, 0, this.width, this.height, 0xC4060709);
+        Draw.circle(px + pw / 2f, py + ph / 2f, Math.min(this.width, this.height) * 0.5f, 0x06FFFFFF, 48);
+        Draw.roundedRect(px - 1, py - 1, pw + 2, ph + 2, 10f, 0x24FFFFFF);
+        Draw.roundedRect(px, py, pw, ph, 9f, 0xFA0E1014);
 
-        Draw.scaledText(this.fontRendererObj, "KKclient Mods", px + 18, py + 14, 0xFFFFFFFF, 1.3f);
-        String hint = "Right Shift to close";
+        drawHeader(px, py, pw, mouseX, mouseY);
+        drawTabs(px, py, pw, mouseX, mouseY);
+        drawGrid(mouseX, mouseY);
+        drawFooter(px, py, pw, ph);
+    }
+
+    private void drawHeader(int px, int py, int pw, int mouseX, int mouseY) {
+        Draw.regularPolygon(px + 22, py + 20, 8f, 6, 0xFFFFFFFF, 1.3f);
+        Draw.circle(px + 22, py + 20, 2.4f, 0xFFFFFFFF, 12);
+
+        Draw.scaledText(this.fontRendererObj, "KKCLIENT", px + 36, py + 13, 0xFFFFFFFF, 1.15f);
+        String section = "MODS";
+        this.fontRendererObj.drawStringWithShadow(section,
+                px + 36 + (int) (this.fontRendererObj.getStringWidth("KKCLIENT") * 1.15f) + 8,
+                py + 16, 0xFF6F707A);
+
+        String hint = "RIGHT SHIFT TO CLOSE";
         this.fontRendererObj.drawStringWithShadow(hint,
-                px + pw - 18 - this.fontRendererObj.getStringWidth(hint), py + 17, 0xFF7C7C88);
-        Draw.rect(px + 18, py + 40, pw - 36, 1, 0x24FFFFFF);
+                px + pw - 34 - this.fontRendererObj.getStringWidth(hint), py + 16, 0xFF5F606A);
 
-        drawSidebar(px, py, pw, mouseX, mouseY);
-        drawModules(px, py, mouseX, mouseY);
+        int closeX = px + pw - 20;
+        int closeY = py + 16;
+        boolean closeHover = Math.abs(mouseX - closeX) <= 8 && Math.abs(mouseY - closeY) <= 8;
+        Draw.line(closeX - 4, closeY - 4, closeX + 4, closeY + 4,
+                closeHover ? 0xFFFFFFFF : 0xFF8B8C96, 1.4f);
+        Draw.line(closeX + 4, closeY - 4, closeX - 4, closeY + 4,
+                closeHover ? 0xFFFFFFFF : 0xFF8B8C96, 1.4f);
+    }
 
-        String footer = visibleModules().size() + " modules | " + countEnabled() + " enabled";
-        this.fontRendererObj.drawStringWithShadow(footer, px + 18, py + ph - 16, 0xFF6F6F7A);
+    private void drawTabs(int px, int py, int pw, int mouseX, int mouseY) {
+        int x = px + 14;
+        int y = tabsY();
+        for (int i = 0; i < TAB_LABELS.length; i++) {
+            String label = TAB_LABELS[i];
+            int width = this.fontRendererObj.getStringWidth(label) + 16;
+            boolean active = TAB_CATEGORIES[i].equalsIgnoreCase(this.category);
+            boolean hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + 18;
+            if (active) {
+                Draw.roundedRect(x, y, width, 18, 3f, 0xFFFFFFFF);
+            } else {
+                Draw.roundedRect(x, y, width, 18, 3f, hovered ? 0x26FFFFFF : 0x12FFFFFF);
+            }
+            this.fontRendererObj.drawStringWithShadow(label,
+                    x + (width - this.fontRendererObj.getStringWidth(label)) / 2, y + 5,
+                    active ? 0xFF101216 : (hovered ? 0xFFE6E6EA : 0xFF9B9CA6));
+            x += width + 5;
+        }
+
+        if (showSearch()) {
+            int sx = searchX();
+            int sy = searchY();
+            Draw.roundedRect(sx, sy, searchWidth(), 18, 3f,
+                    this.searchFocused ? 0x2EFFFFFF : 0x12FFFFFF);
+            if (this.searchFocused) {
+                Draw.roundedRect(sx, sy, searchWidth(), 18, 3f, 0x00000000);
+                Draw.line(sx, sy + 17, sx + searchWidth(), sy + 17, 0x99FFFFFF, 1f);
+            }
+            String shown = this.search;
+            int color = 0xFFE8E8EC;
+            if (shown.isEmpty() && !this.searchFocused) {
+                shown = "Search modules";
+                color = 0xFF686974;
+            }
+            String fitted = fit(shown, searchWidth() - 12);
+            this.fontRendererObj.drawStringWithShadow(fitted, sx + 6, sy + 5, color);
+            if (this.searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
+                int caret = sx + 6 + this.fontRendererObj.getStringWidth(fitted);
+                Draw.rect(caret, sy + 4, 1, 10, 0xFFE8E8EC);
+            }
+        }
+    }
+
+    private void drawGrid(int mouseX, int mouseY) {
+        int gx = gridX();
+        int gy = gridY();
+        int gw = gridWidth();
+        int gh = gridHeight();
+        int cols = columns();
+        int cardW = cardWidth();
+        List<Module> modules = visibleModules();
+
+        clampScroll();
+        beginScissor(gx, gy, gw, gh);
+        try {
+            for (int i = 0; i < modules.size(); i++) {
+                int col = i % cols;
+                int row = i / cols;
+                int x = gx + col * (cardW + CARD_GAP);
+                int y = gy + row * (CARD_HEIGHT + CARD_GAP) - this.scroll;
+                if (y + CARD_HEIGHT < gy || y > gy + gh) {
+                    continue;
+                }
+                boolean hovered = mouseX >= x && mouseX < x + cardW
+                        && mouseY >= Math.max(y, gy) && mouseY < Math.min(y + CARD_HEIGHT, gy + gh);
+                drawCard(modules.get(i), x, y, cardW, hovered);
+            }
+        } finally {
+            endScissor();
+        }
+
+        drawScrollbar(gx, gy, gw, gh);
+    }
+
+    private void drawCard(Module module, int x, int y, int width, boolean hovered) {
+        int borderAlpha = module.isEnabled() ? 0x38 : (hovered ? 0x2A : 0x18);
+        Draw.roundedRect(x, y, width, CARD_HEIGHT, 6.5f,
+                (borderAlpha << 24) | 0x00FFFFFF);
+        Draw.roundedRect(x + 1, y + 1, width - 2, CARD_HEIGHT - 2, 6f, 0xF20E1015);
+
+        float cx = x + width / 2f;
+        float iconY = y + 18f;
+        Draw.circle(cx, iconY, 11f, hovered ? 0x22FFFFFF : 0x16FFFFFF, 24);
+        drawIcon(module.getCategory(), cx, iconY);
+
+        String name = fit(module.getName(), width - 14);
+        this.fontRendererObj.drawStringWithShadow(name,
+                (int) (cx - this.fontRendererObj.getStringWidth(name) / 2f), y + 33,
+                module.isEnabled() ? 0xFFFFFFFF : 0xFFD3D4DA);
+
+        Draw.rect(x + 10, y + 45, width - 20, 1, 0x18FFFFFF);
+        String options = "OPTIONS";
+        Draw.scaledText(this.fontRendererObj, options,
+                cx - this.fontRendererObj.getStringWidth(options) * 0.7f / 2f,
+                y + 50, 0xFF777884, 0.7f);
+
+        int barY = y + CARD_HEIGHT - 22;
+        boolean on = module.isEnabled();
+        Draw.roundedRect(x + 5, barY, width - 10, 17, 3f,
+                on ? 0xFF2E9E4F : 0xFFB23E4C);
+        if (hovered) {
+            Draw.roundedRect(x + 5, barY, width - 10, 17, 3f, 0x14FFFFFF);
+        }
+        String status = on ? "ENABLED" : "DISABLED";
+        this.fontRendererObj.drawStringWithShadow(status,
+                (int) (cx - this.fontRendererObj.getStringWidth(status) / 2f), barY + 5,
+                0xFFFFFFFF);
+    }
+
+    private void drawIcon(String category, float cx, float cy) {
+        int color = 0xFFEAEBF0;
+        if (ModuleManager.CAT_HUD.equalsIgnoreCase(category)) {
+            Draw.lineLoop(new float[]{cx - 7, cx + 7, cx + 7, cx - 7},
+                    new float[]{cy - 5, cy - 5, cy + 5, cy + 5}, color, 1.2f);
+            Draw.rect(cx - 4, cy + 2, 5, 1, color);
+        } else if (ModuleManager.CAT_PVP.equalsIgnoreCase(category)) {
+            Draw.rect(cx - 0.5f, cy - 6, 1, 12, color);
+            Draw.rect(cx - 6, cy - 0.5f, 12, 1, color);
+            Draw.circle(cx, cy, 1.5f, color, 10);
+        } else if (ModuleManager.CAT_PERFORMANCE.equalsIgnoreCase(category)) {
+            Draw.rect(cx - 7, cy + 2, 3, 5, color);
+            Draw.rect(cx - 1.5f, cy - 2, 3, 9, color);
+            Draw.rect(cx + 4, cy - 6, 3, 13, color);
+        } else if (ModuleManager.CAT_UTILITY.equalsIgnoreCase(category)) {
+            Draw.line(cx, cy - 7, cx, cy - 4, color, 1.3f);
+            Draw.line(cx, cy + 4, cx, cy + 7, color, 1.3f);
+            Draw.line(cx - 7, cy, cx - 4, cy, color, 1.3f);
+            Draw.line(cx + 4, cy, cx + 7, cy, color, 1.3f);
+            Draw.circle(cx, cy, 2.6f, color, 16);
+        } else {
+            Draw.polygon(new float[]{cx, cx + 6, cx, cx - 6},
+                    new float[]{cy - 7, cy, cy + 7, cy}, color);
+            Draw.circle(cx, cy, 1.4f, 0xFF0E1015, 10);
+        }
+    }
+
+    private void drawScrollbar(int gx, int gy, int gw, int gh) {
+        int max = maxScroll();
+        if (max <= 0) {
+            return;
+        }
+        int x = gx + gw + 4;
+        Draw.roundedRect(x, gy, 2, gh, 1f, 0x16FFFFFF);
+        int thumbHeight = Math.max(20, (int) (gh * (gh / (float) contentHeight())));
+        int thumbY = gy + (int) ((gh - thumbHeight) * (this.scroll / (float) max));
+        Draw.roundedRect(x, thumbY, 2, thumbHeight, 1f, 0x99FFFFFF);
+    }
+
+    private void drawFooter(int px, int py, int pw, int ph) {
+        String left = visibleModules().size() + " modules";
+        String right = countEnabled() + " enabled";
+        int y = py + ph - FOOTER_HEIGHT + 2;
+        this.fontRendererObj.drawStringWithShadow(left, px + 14, y, 0xFF5F606A);
+        this.fontRendererObj.drawStringWithShadow(right,
+                px + pw - 14 - this.fontRendererObj.getStringWidth(right), y, 0xFF5F606A);
         String version = "v" + KKClient.VERSION;
         this.fontRendererObj.drawStringWithShadow(version,
-                px + pw - 18 - this.fontRendererObj.getStringWidth(version), py + ph - 16, 0xFF6F6F7A);
+                px + pw / 2 - this.fontRendererObj.getStringWidth(version) / 2, y, 0xFF4A4B54);
     }
 
     private int countEnabled() {
@@ -135,83 +368,18 @@ public class KKModMenu extends GuiScreen {
         return count;
     }
 
-    private void drawSidebar(int px, int py, int pw, int mouseX, int mouseY) {
-        List<String> categories = ModuleManager.CATEGORIES;
-        for (int i = 0; i < categories.size(); i++) {
-            String name = categories.get(i);
-            int y = categoryY(i);
-            boolean selected = name.equalsIgnoreCase(this.category);
-            boolean hovered = mouseX >= px + 10 && mouseX < px + sidebarWidth() - 2
-                    && mouseY >= y - 4 && mouseY < y + 16;
-            if (selected) {
-                Draw.roundedRect(px + 10, y - 4, sidebarWidth() - 20, 20, 5f, 0x1FFFFFFF);
-                Draw.rect(px + 10, y - 4, 2, 20, 0xFFFFFFFF);
-            } else if (hovered) {
-                Draw.roundedRect(px + 10, y - 4, sidebarWidth() - 20, 20, 5f, 0x12FFFFFF);
-            }
-            int color = selected ? 0xFFFFFFFF : (hovered ? 0xFFD2D2DA : 0xFF8E8E9A);
-            this.fontRendererObj.drawStringWithShadow(name, px + 22, y, color);
-        }
-    }
-
-    private void drawModules(int px, int py, int mouseX, int mouseY) {
-        int lx = listX();
-        int ly = listY();
-        int lw = listWidth();
-        int lh = listHeight();
-        List<Module> modules = visibleModules();
-
-        clampScroll();
+    private void beginScissor(int x, int y, int width, int height) {
         ScaledResolution resolution = new ScaledResolution(this.mc);
-        int scale = resolution.getScaleFactor();
+        int scale = Math.max(1, resolution.getScaleFactor());
+        int w = Math.max(0, width);
+        int h = Math.max(0, height);
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(lx * scale, this.mc.displayHeight - (ly + lh) * scale, lw * scale, lh * scale);
-        try {
-            for (int i = 0; i < modules.size(); i++) {
-                Module module = modules.get(i);
-                int rowY = ly + i * ROW_HEIGHT - this.scroll;
-                if (rowY + ROW_HEIGHT < ly || rowY > ly + lh) {
-                    continue;
-                }
-                boolean hovered = mouseX >= lx && mouseX < lx + lw
-                        && mouseY >= Math.max(ly, rowY) && mouseY < Math.min(ly + lh, rowY + ROW_HEIGHT);
-                Draw.roundedRect(lx, rowY, lw, ROW_HEIGHT - 4, 6f,
-                        hovered ? 0x24FFFFFF : 0x12FFFFFF);
-                if (module.isEnabled()) {
-                    Draw.rect(lx, rowY + 6, 2, ROW_HEIGHT - 16, 0xFFFFFFFF);
-                }
-                this.fontRendererObj.drawStringWithShadow(module.getName(), lx + 10, rowY + 5, 0xFFFFFFFF);
-                this.fontRendererObj.drawStringWithShadow(module.getCategory(),
-                        lx + 10 + this.fontRendererObj.getStringWidth(module.getName()) + 8,
-                        rowY + 6, 0xFF6F6F7A);
-                String description = fit(module.getDescription(), (int) ((lw - 62) / 0.75f));
-                Draw.scaledText(this.fontRendererObj, description, lx + 10, rowY + 16,
-                        0xFF9A9AA6, 0.75f);
-                drawToggle(lx + lw - 38, rowY + 8, module.isEnabled());
-            }
-        } finally {
-            GL11.glDisable(GL11.GL_SCISSOR_TEST);
-        }
-
-        drawScrollbar(lx, ly, lw, lh, modules.size());
+        GL11.glScissor(x * scale, this.mc.displayHeight - (y + h) * scale,
+                w * scale, h * scale);
     }
 
-    private void drawToggle(int x, int y, boolean on) {
-        Draw.roundedRect(x, y, 28, 14, 7f, on ? 0xFFEFEFEF : 0x33FFFFFF);
-        Draw.roundedRect(on ? x + 16 : x + 2, y + 2, 10, 10, 5f, on ? 0xFF141418 : 0xFFAFAFB8);
-    }
-
-    private void drawScrollbar(int lx, int ly, int lw, int lh, int count) {
-        int max = maxScroll();
-        if (max <= 0) {
-            return;
-        }
-        int trackX = lx + lw + 4;
-        Draw.roundedRect(trackX, ly, 2, lh, 1f, 0x18FFFFFF);
-        int content = count * ROW_HEIGHT;
-        int thumbHeight = Math.max(18, (int) (lh * (lh / (float) content)));
-        int thumbY = ly + (int) ((lh - thumbHeight) * (this.scroll / (float) max));
-        Draw.roundedRect(trackX, thumbY, 2, thumbHeight, 1f, 0x99FFFFFF);
+    private void endScissor() {
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
     }
 
     private String fit(String text, int maxWidth) {
@@ -238,36 +406,60 @@ public class KKModMenu extends GuiScreen {
         int px = panelX();
         int py = panelY();
         int pw = panelWidth();
+        int ph = panelHeight();
 
-        if (mouseX >= px + pw - 28 && mouseX < px + pw - 8
-                && mouseY >= py + 10 && mouseY < py + 30) {
+        if (mouseX >= px + pw - 30 && mouseX <= px + pw - 10
+                && mouseY >= py + 8 && mouseY <= py + 28) {
             close();
             return;
         }
 
-        List<String> categories = ModuleManager.CATEGORIES;
-        for (int i = 0; i < categories.size(); i++) {
-            int y = categoryY(i);
-            if (mouseX >= px + 10 && mouseX < px + sidebarWidth() - 2
-                    && mouseY >= y - 4 && mouseY < y + 16) {
-                this.category = categories.get(i);
+        if (showSearch()) {
+            int sx = searchX();
+            int sy = searchY();
+            if (mouseX >= sx && mouseX < sx + searchWidth()
+                    && mouseY >= sy && mouseY < sy + 18) {
+                this.searchFocused = true;
+                return;
+            }
+        }
+
+        int x = px + 14;
+        for (int i = 0; i < TAB_LABELS.length; i++) {
+            int width = this.fontRendererObj.getStringWidth(TAB_LABELS[i]) + 16;
+            if (mouseX >= x && mouseX < x + width && mouseY >= tabsY() && mouseY < tabsY() + 18) {
+                this.category = TAB_CATEGORIES[i];
                 this.scroll = 0;
+                this.searchFocused = false;
                 return;
             }
+            x += width + 5;
         }
 
-        int lx = listX();
-        int ly = listY();
-        if (mouseX >= lx && mouseX < lx + listWidth() && mouseY >= ly && mouseY < ly + listHeight()) {
-            int index = (mouseY - ly + this.scroll) / ROW_HEIGHT;
-            List<Module> modules = visibleModules();
-            if (index >= 0 && index < modules.size()) {
-                ModuleManager.toggle(modules.get(index).getId());
-                return;
+        int gx = gridX();
+        int gy = gridY();
+        if (mouseX >= gx && mouseX < gx + gridWidth()
+                && mouseY >= gy && mouseY < gy + gridHeight()) {
+            int cols = columns();
+            int cardW = cardWidth();
+            int col = (mouseX - gx) / (cardW + CARD_GAP);
+            int row = (mouseY - gy + this.scroll) / (CARD_HEIGHT + CARD_GAP);
+            int cellX = gx + col * (cardW + CARD_GAP);
+            int cellY = gy + row * (CARD_HEIGHT + CARD_GAP) - this.scroll;
+            if (col >= 0 && col < cols && mouseX >= cellX && mouseX < cellX + cardW
+                    && mouseY >= cellY && mouseY < cellY + CARD_HEIGHT) {
+                int index = row * cols + col;
+                List<Module> modules = visibleModules();
+                if (index >= 0 && index < modules.size()) {
+                    ModuleManager.toggle(modules.get(index).getId());
+                    return;
+                }
             }
+            return;
         }
 
-        if (mouseX < px || mouseX >= px + pw || mouseY < py || mouseY >= py + panelHeight()) {
+        this.searchFocused = false;
+        if (mouseX < px || mouseX >= px + pw || mouseY < py || mouseY >= py + ph) {
             close();
         }
     }
@@ -277,7 +469,7 @@ public class KKModMenu extends GuiScreen {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
         if (wheel != 0) {
-            this.scroll -= Integer.signum(wheel) * 24;
+            this.scroll -= Integer.signum(wheel) * 30;
             clampScroll();
         }
     }
@@ -286,6 +478,22 @@ public class KKModMenu extends GuiScreen {
     protected void keyTyped(char typedChar, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             close();
+            return;
+        }
+        if (this.searchFocused) {
+            if (keyCode == Keyboard.KEY_BACK && !this.search.isEmpty()) {
+                this.search = this.search.substring(0, this.search.length() - 1);
+                this.scroll = 0;
+                return;
+            }
+            if (keyCode == Keyboard.KEY_RETURN) {
+                this.searchFocused = false;
+                return;
+            }
+            if (typedChar >= 32 && typedChar != 127 && this.search.length() < 24) {
+                this.search += typedChar;
+                this.scroll = 0;
+            }
             return;
         }
         super.keyTyped(typedChar, keyCode);

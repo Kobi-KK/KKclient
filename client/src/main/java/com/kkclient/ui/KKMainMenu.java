@@ -2,70 +2,90 @@ package com.kkclient.ui;
 
 import com.kkclient.KKClient;
 import com.kkclient.gui.KKModMenu;
+import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMultiplayer;
 import net.minecraft.client.gui.GuiOptions;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiSelectWorld;
-import net.minecraft.client.gui.GuiButton;
 
 /**
- * Minimal, modern, dark main menu. Replaces the vanilla GuiMainMenu.
+ * Clean, Lunar-inspired title screen: dark vignette, hexagon mark, spaced
+ * wordmark and a stack of thin translucent buttons.
  */
 public class KKMainMenu extends GuiScreen {
+
+    private static final String[] LABELS = {
+            "SINGLEPLAYER", "MULTIPLAYER", "MODS", "OPTIONS", "QUIT"
+    };
 
     @Override
     public void initGui() {
         this.buttonList.clear();
-        int bw = 200;
-        int bh = 24;
-        int gap = 8;
+        int bw = Math.min(240, this.width - 32);
+        int bh = 20;
+        int gap = 6;
         int cx = this.width / 2;
-        int startY = this.height / 2 - (5 * (bh + gap)) / 2 + 24;
+        int startY = (int) (this.height * 0.42f);
 
-        this.buttonList.add(new KKButton(0, cx - bw / 2, startY, bw, bh, "Singleplayer"));
-        this.buttonList.add(new KKButton(1, cx - bw / 2, startY + bh + gap, bw, bh, "Multiplayer"));
-        this.buttonList.add(new KKButton(2, cx - bw / 2, startY + 2 * (bh + gap), bw, bh, "Mods"));
-        this.buttonList.add(new KKButton(3, cx - bw / 2, startY + 3 * (bh + gap), bw, bh, "Options"));
-        this.buttonList.add(new KKButton(4, cx - bw / 2, startY + 4 * (bh + gap), bw, bh, "Quit"));
+        for (int i = 0; i < LABELS.length; i++) {
+            this.buttonList.add(new KKButton(i, cx - bw / 2, startY + i * (bh + gap), bw, bh, LABELS[i]));
+        }
     }
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        // Dark gradient background.
-        Draw.gradient(0, 0, this.width, this.height, 0xFF0B0B0F, 0xFF15151C);
-        drawParticles();
+        drawBackground();
 
-        // Wordmark + version.
-        float scale = 3.0f;
-        Draw.centeredScaledText(this.fontRendererObj, "KKclient",
-                this.width / 2f, this.height / 2f - 120, 0xFFFFFFFF, scale);
+        float cx = this.width / 2f;
+        float logoY = (float) (this.height * 0.22f);
+        float radius = Math.max(13f, Math.min(24f, Math.min(this.width, this.height) * 0.052f));
 
-        String version = "v" + KKClient.VERSION;
-        int vw = this.fontRendererObj.getStringWidth(version);
-        this.fontRendererObj.drawStringWithShadow(version,
-                this.width / 2 - vw / 2,
-                (int) (this.height / 2f - 120 + 8 * scale + 8),
-                0xFF8B8B96);
+        Draw.regularPolygon(cx, logoY, radius, 6, 0xFFFFFFFF, 2f);
+        Draw.circle(cx, logoY, radius * 0.28f, 0xFFFFFFFF, 20);
 
-        // Vanilla buttons are drawn by super.
+        float scale = Math.max(1.35f, Math.min(2.2f, this.height / 480f * 2.2f));
+        drawSpacedText("KKCLIENT", cx, logoY + radius + 12f, scale, 1.5f, 0xFFFFFFFF);
+
+        String subtitle = "MINECRAFT 1.8.9";
+        this.fontRendererObj.drawStringWithShadow(subtitle,
+                (int) (cx - this.fontRendererObj.getStringWidth(subtitle) / 2f),
+                (int) (logoY + radius + 18f + 8f * scale), 0xFF74747F);
+
         super.drawScreen(mouseX, mouseY, partialTicks);
 
-        String footer = "Minecraft 1.8.9 | KKclient " + KKClient.VERSION + " | Right Shift opens mods";
-        this.fontRendererObj.drawStringWithShadow(footer, 4, this.height - 12, 0xFF8B8B96);
+        this.fontRendererObj.drawStringWithShadow("KKCLIENT v" + KKClient.VERSION, 5,
+                this.height - 12, 0xFF676772);
+        String hint = "RIGHT SHIFT  /  MODS";
+        this.fontRendererObj.drawStringWithShadow(hint,
+                this.width - 5 - this.fontRendererObj.getStringWidth(hint),
+                this.height - 12, 0xFF676772);
     }
 
-    private void drawParticles() {
-        long now = System.currentTimeMillis();
-        float time = now / 1000f;
-        for (int i = 0; i < 28; i++) {
-            float seed = i * 97.31f;
-            float x = ((seed * 13.7f + time * 6f * (1 + (i % 5) * 0.2f)) % (this.width + 40)) - 20;
-            float y = ((seed * 7.3f + time * 3f * (1 + (i % 3) * 0.25f)) % (this.height + 40)) - 20;
-            float alphaBase = 0.05f + 0.05f * (float) Math.sin(time + i);
-            int alpha = (int) (Math.max(0.02f, alphaBase) * 255);
-            int color = (alpha << 24) | 0x00FFFFFF;
-            float size = 1.5f + (i % 3) * 0.5f;
-            Draw.rect(x, y, size, size, color);
+    private void drawBackground() {
+        Draw.gradient(0, 0, this.width, this.height, 0xFF07080B, 0xFF141820);
+        float cx = this.width / 2f;
+        float cy = (float) (this.height * 0.30f);
+        float glow = Math.max(120f, Math.min(this.width, this.height) * 0.55f);
+        Draw.circle(cx, cy, glow, 0x08FFFFFF, 64);
+        Draw.circle(cx, cy, glow * 0.62f, 0x07FFFFFF, 56);
+        Draw.gradient(0, 0, this.width, this.height / 4, 0x66000000, 0x00000000);
+        Draw.gradient(0, this.height * 3 / 4, this.width, this.height, 0x00000000, 0x88000000);
+    }
+
+    private void drawSpacedText(String text, float centerX, float y, float scale,
+                                float spacing, int color) {
+        float total = 0f;
+        for (int i = 0; i < text.length(); i++) {
+            total += this.fontRendererObj.getCharWidth(text.charAt(i)) * scale;
+            if (i < text.length() - 1) {
+                total += spacing;
+            }
+        }
+        float x = centerX - total / 2f;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            Draw.scaledText(this.fontRendererObj, String.valueOf(c), x, y, color, scale);
+            x += this.fontRendererObj.getCharWidth(c) * scale + spacing;
         }
     }
 

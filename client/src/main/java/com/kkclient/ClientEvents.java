@@ -2,8 +2,15 @@ package com.kkclient;
 
 import com.kkclient.gui.KKModMenu;
 import com.kkclient.module.ModuleManager;
+import com.kkclient.ui.KKButton;
 import com.kkclient.ui.KKMainMenu;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiIngameMenu;
+import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraftforge.client.event.EntityViewRenderEvent;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -16,11 +23,17 @@ import java.util.Deque;
 /**
  * Global keyboard / mouse / tick handling for KKclient.
  *
- * Right Shift opens the mod menu both in game and on the custom title screen.
+ * Right Shift opens the mod menu both in game and on the title screen. The
+ * pause menu also gets a small MODS button in case the key is rebound.
  */
 public final class ClientEvents {
 
     private static final Deque<Long> CLICKS = new ArrayDeque<Long>();
+    private static final int MODS_BUTTON_ID = 9001;
+
+    private static int combo;
+    private static long lastHit;
+    private static float lastReach;
 
     private boolean rightShiftDown;
     private float savedGamma = Float.NaN;
@@ -39,6 +52,11 @@ public final class ClientEvents {
         this.rightShiftDown = down;
 
         updateFullBright(mc);
+
+        if (combo > 0 && System.currentTimeMillis() - lastHit > 3000L) {
+            combo = 0;
+            lastReach = 0f;
+        }
 
         if (mc.thePlayer == null || mc.theWorld == null) {
             return;
@@ -59,6 +77,64 @@ public final class ClientEvents {
         }
     }
 
+    @SubscribeEvent
+    public void onAttack(AttackEntityEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (event.entityPlayer == null || event.entityPlayer != mc.thePlayer
+                || !event.entityPlayer.worldObj.isRemote) {
+            return;
+        }
+        if (!(event.target instanceof EntityLivingBase)) {
+            return;
+        }
+        combo++;
+        lastHit = System.currentTimeMillis();
+        lastReach = mc.thePlayer.getDistanceToEntity(event.target);
+    }
+
+    @SubscribeEvent
+    public void onFogDensity(EntityViewRenderEvent.FogDensity event) {
+        if (!ModuleManager.isEnabled("fogcustomizer")) {
+            return;
+        }
+        event.density = 0.0001f;
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onFov(EntityViewRenderEvent.FOVModifier event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (ModuleManager.isEnabled("zoom") && mc.currentScreen == null
+                && Keyboard.isKeyDown(Keyboard.KEY_C)) {
+            event.setFOV(event.getFOV() * 0.30f);
+        }
+    }
+
+    @SubscribeEvent
+    public void onCameraSetup(EntityViewRenderEvent.CameraSetup event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (ModuleManager.isEnabled("snaplook") && mc.currentScreen == null
+                && Keyboard.isKeyDown(Keyboard.KEY_X)) {
+            event.yaw += 180f;
+        }
+    }
+
+    @SubscribeEvent
+    public void onInitGui(GuiScreenEvent.InitGuiEvent.Post event) {
+        if (!(event.gui instanceof GuiIngameMenu) && !(event.gui instanceof GuiMainMenu)) {
+            return;
+        }
+        event.buttonList.add(new KKButton(MODS_BUTTON_ID, 5, event.gui.height - 27, 58, 20, "MODS"));
+    }
+
+    @SubscribeEvent
+    public void onActionPerformed(GuiScreenEvent.ActionPerformedEvent.Pre event) {
+        if (event.button != null && event.button.id == MODS_BUTTON_ID) {
+            Minecraft.getMinecraft().displayGuiScreen(new KKModMenu(event.gui));
+            event.setCanceled(true);
+        }
+    }
+
     /** Left clicks in the last second, used by the CPS HUD. */
     public static int clicksPerSecond() {
         long cutoff = System.currentTimeMillis() - 1000L;
@@ -66,6 +142,14 @@ public final class ClientEvents {
             CLICKS.removeFirst();
         }
         return CLICKS.size();
+    }
+
+    public static int combo() {
+        return combo;
+    }
+
+    public static float lastReach() {
+        return lastReach;
     }
 
     private void toggleModMenu(Minecraft mc) {
@@ -78,7 +162,8 @@ public final class ClientEvents {
             mc.displayGuiScreen(new KKModMenu(null));
             return;
         }
-        if (mc.currentScreen instanceof KKMainMenu) {
+        if (mc.currentScreen instanceof KKMainMenu
+                || mc.currentScreen instanceof GuiMainMenu) {
             mc.displayGuiScreen(new KKModMenu(mc.currentScreen));
         }
     }

@@ -7,6 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.MathHelper;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -16,8 +19,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 
 /**
- * Draws the live HUD modules (FPS, CPS, coordinates, direction, clock, memory,
- * ping and keystrokes) on top of the vanilla HUD.
+ * Draws every live HUD module (FPS, CPS, coordinates, direction, clock,
+ * memory, ping, saturation, server, playtime, day, combo, reach, held item,
+ * potions, armor and keystrokes).
  */
 public final class HudOverlay {
 
@@ -28,6 +32,7 @@ public final class HudOverlay {
     private long fpsWindowStart;
     private long clockSecond = -1L;
     private String clockText = "";
+    private long sessionStart;
 
     @SubscribeEvent
     public void onRenderOverlay(RenderGameOverlayEvent.Post event) {
@@ -38,11 +43,14 @@ public final class HudOverlay {
         if (mc.gameSettings.hideGUI || mc.currentScreen != null || mc.thePlayer == null || mc.theWorld == null) {
             return;
         }
+        if (this.sessionStart == 0L) {
+            this.sessionStart = System.currentTimeMillis();
+        }
 
         updateFps();
         ScaledResolution resolution = event.resolution;
-        int y = 4;
         FontRenderer font = mc.fontRendererObj;
+        int y = 4;
 
         if (ModuleManager.isEnabled("fps")) {
             drawLine(font, "FPS: " + this.fps, 4, y);
@@ -78,6 +86,50 @@ public final class HudOverlay {
             drawLine(font, "Ping: " + ping(mc), 4, y);
             y += 10;
         }
+        if (ModuleManager.isEnabled("saturation")) {
+            drawLine(font, "Saturation: " + round1(mc.thePlayer.getFoodStats().getSaturationLevel()), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("pvpinfo")) {
+            drawLine(font, "HP: " + MathHelper.ceiling_float_int(mc.thePlayer.getHealth())
+                    + " | Armor: " + mc.thePlayer.getTotalArmorValue(), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("serveraddress")) {
+            drawLine(font, "Server: " + serverAddress(mc), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("playtime")) {
+            drawLine(font, "Playtime: " + duration(System.currentTimeMillis() - this.sessionStart), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("daycounter")) {
+            drawLine(font, "Day: " + (mc.theWorld.getWorldTime() / 24000L + 1L), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("combo")) {
+            drawLine(font, "Combo: " + ClientEvents.combo(), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("reach")) {
+            drawLine(font, "Reach: " + round1(ClientEvents.lastReach()), 4, y);
+            y += 10;
+        }
+        if (ModuleManager.isEnabled("itemcounter")) {
+            ItemStack held = mc.thePlayer.getHeldItem();
+            if (held != null) {
+                drawLine(font, "Item: " + held.getDisplayName() + " x" + held.stackSize, 4, y);
+            }
+            y += 10;
+        }
+
+        int rightY = 4;
+        if (ModuleManager.isEnabled("potioneffects")) {
+            rightY = drawPotionEffects(mc, font, resolution.getScaledWidth(), rightY);
+        }
+        if (ModuleManager.isEnabled("armorstatus")) {
+            drawArmor(mc, font, resolution.getScaledWidth(), rightY);
+        }
         if (ModuleManager.isEnabled("keystrokes")) {
             drawKeystrokes(font, resolution);
         }
@@ -101,6 +153,45 @@ public final class HudOverlay {
         font.drawStringWithShadow(text, x, y, 0xFFFFFFFF);
     }
 
+    private static void drawRight(FontRenderer font, String text, int right, int y, int color) {
+        font.drawStringWithShadow(text, right - font.getStringWidth(text), y, color);
+    }
+
+    private int drawPotionEffects(Minecraft mc, FontRenderer font, int width, int y) {
+        for (PotionEffect effect : mc.thePlayer.getActivePotionEffects()) {
+            Potion potion = Potion.potionTypes[effect.getPotionID()];
+            if (potion == null) {
+                continue;
+            }
+            int amplifier = effect.getAmplifier();
+            String name = potion.getName();
+            if (amplifier > 0) {
+                name = name + " " + (amplifier + 1);
+            }
+            int seconds = effect.getDuration() / 20;
+            String time = (seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + (seconds % 60);
+            drawRight(font, name + " " + time, width - 4, y, 0xFFFFFFFF);
+            y += 10;
+        }
+        return y;
+    }
+
+    private void drawArmor(Minecraft mc, FontRenderer font, int width, int y) {
+        ItemStack[] armor = mc.thePlayer.inventory.armorInventory;
+        for (int i = armor.length - 1; i >= 0; i--) {
+            ItemStack stack = armor[i];
+            if (stack == null) {
+                continue;
+            }
+            String text = stack.getDisplayName();
+            if (stack.isItemStackDamageable()) {
+                text = text + " " + (stack.getMaxDamage() - stack.getItemDamage());
+            }
+            drawRight(font, text, width - 4, y, 0xFFFFFFFF);
+            y += 10;
+        }
+    }
+
     private String clock() {
         long second = System.currentTimeMillis() / 1000L;
         if (second != this.clockSecond) {
@@ -116,6 +207,25 @@ public final class HudOverlay {
         }
         long ping = mc.getCurrentServerData().pingToServer;
         return ping <= 0 ? "..." : (ping + " ms");
+    }
+
+    private static String serverAddress(Minecraft mc) {
+        return mc.getCurrentServerData() == null ? "Singleplayer" : mc.getCurrentServerData().serverIP;
+    }
+
+    private static String duration(long millis) {
+        long total = millis / 1000L;
+        long hours = total / 3600L;
+        long minutes = (total % 3600L) / 60L;
+        long seconds = total % 60L;
+        if (hours > 0L) {
+            return hours + "h " + minutes + "m";
+        }
+        return minutes + "m " + (seconds < 10 ? "0" : "") + seconds + "s";
+    }
+
+    private static String round1(float value) {
+        return Float.toString(Math.round(value * 10f) / 10f);
     }
 
     /** Minecraft yaw: 0 = south, 90 = west, 180 = north, -90 = east. */

@@ -108,4 +108,91 @@ public final class Draw {
         int width = font.getStringWidth(text);
         scaledText(font, text, centerX - width * scale / 2f, y, color, scale);
     }
+
+    /** Filled convex polygon. Points must be in order. */
+    public static void polygon(float[] xs, float[] ys, int color) {
+        if (xs == null || ys == null || xs.length < 3 || xs.length != ys.length) {
+            return;
+        }
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        setColor(color);
+        GL11.glBegin(GL11.GL_POLYGON);
+        for (int i = 0; i < xs.length; i++) {
+            GL11.glVertex2f(xs[i], ys[i]);
+        }
+        GL11.glEnd();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+    }
+
+    /** Closed polygon outline. */
+    public static void lineLoop(float[] xs, float[] ys, int color, float width) {
+        if (xs == null || ys == null || xs.length < 2 || xs.length != ys.length) {
+            return;
+        }
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glLineWidth(width);
+        setColor(color);
+        GL11.glBegin(GL11.GL_LINE_LOOP);
+        for (int i = 0; i < xs.length; i++) {
+            GL11.glVertex2f(xs[i], ys[i]);
+        }
+        GL11.glEnd();
+        GL11.glLineWidth(1f);
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+    }
+
+    public static void line(float x1, float y1, float x2, float y2, int color, float width) {
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glLineWidth(width);
+        setColor(color);
+        GL11.glBegin(GL11.GL_LINES);
+        GL11.glVertex2f(x1, y1);
+        GL11.glVertex2f(x2, y2);
+        GL11.glEnd();
+        GL11.glLineWidth(1f);
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+    }
+
+    /** Filled circle (triangle fan). */
+    public static void circle(float cx, float cy, float radius, int color, int segments) {
+        if (radius <= 0f) {
+            return;
+        }
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        setColor(color);
+        GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+        GL11.glVertex2f(cx, cy);
+        int steps = Math.max(8, segments);
+        for (int i = 0; i <= steps; i++) {
+            double angle = Math.PI * 2.0 * i / steps;
+            GL11.glVertex2d(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+        }
+        GL11.glEnd();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+    }
+
+    /** Regular polygon outline (used for the KK hexagon logo). */
+    public static void regularPolygon(float cx, float cy, float radius, int sides,
+                                      int color, float width) {
+        float[] xs = new float[sides];
+        float[] ys = new float[sides];
+        for (int i = 0; i < sides; i++) {
+            double angle = -Math.PI / 2.0 + Math.PI * 2.0 * i / sides;
+            xs[i] = (float) (cx + Math.cos(angle) * radius);
+            ys[i] = (float) (cy + Math.sin(angle) * radius);
+        }
+        lineLoop(xs, ys, color, width);
+    }
 }
