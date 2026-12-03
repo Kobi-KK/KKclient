@@ -79,9 +79,9 @@ public class KKButton extends GuiButton {
             textColor = 0xFFD5D5DC;
         }
         int textWidth = mc.fontRendererObj.getStringWidth(button.displayString);
-        mc.fontRendererObj.drawStringWithShadow(button.displayString,
-                button.xPosition + (button.width - textWidth) / 2,
-                button.yPosition + (button.height - 8) / 2,
-                textColor);
+        TextRenderer.draw(mc.fontRendererObj, button.displayString,
+                button.xPosition + (button.width - textWidth) / 2f,
+                button.yPosition + (button.height - 8) / 2f,
+                textColor, true);
     }
 }

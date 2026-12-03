@@ -1,6 +1,7 @@
 package com.kkclient.ui;
 
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import org.lwjgl.opengl.GL11;
 
 /**
@@ -13,6 +14,10 @@ import org.lwjgl.opengl.GL11;
  * coordinates, which shows up as random sprite fragments in the HUD.
  */
 public final class Draw {
+
+    /** Real GL state captured in {@link #beginShape()} and restored afterwards. */
+    private static boolean alphaTestWasOn;
+    private static boolean cullWasOn;
 
     private Draw() {
     }
@@ -31,14 +36,15 @@ public final class Draw {
         float g = ((c >> 8) & 0xFF) / 255f;
         float b = (c & 0xFF) / 255f;
         GlStateManager.color(r, g, b, a);
+        GL11.glColor4f(r, g, b, a);
     }
 
     /** Forces an untextured, blended, white state regardless of GL cache drift. */
     private static void beginShape() {
-        // Also clear the bound texture: if a driver or shader still samples a
-        // texture, it samples the empty default texture instead of the block
-        // atlas. This also resets GlStateManager's binding cache so the font
-        // renderer is guaranteed to bind its own atlas afterwards.
+        // Use texture unit 0 and clear both the raw binding and the cached
+        // binding. If they disagree, later draws (the font in particular) skip
+        // their own bind and sample the block atlas instead.
+        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
         GlStateManager.bindTexture(0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GlStateManager.disableTexture2D();      // fix the cache to "disabled"
@@ -48,13 +54,33 @@ public final class Draw {
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GlStateManager.disableLighting();
         GL11.glDisable(GL11.GL_LIGHTING);
+        alphaTestWasOn = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        GlStateManager.disableAlpha();
+        GL11.glDisable(GL11.GL_ALPHA_TEST);
+        cullWasOn = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        GL11.glDisable(GL11.GL_CULL_FACE);
     }
 
-    /** Restores a texture-enabled, white state for the font / item renderers. */
+    /**
+     * Leaves a texture-enabled, white state with texture 0 bound. Both the raw
+     * binding and GlStateManager's cache agree, so any following textured draw
+     * (font, items) binds for real.
+     */
     private static void endShape() {
         GlStateManager.color(1f, 1f, 1f, 1f);
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+        GlStateManager.bindTexture(0);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GlStateManager.enableTexture2D();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        if (alphaTestWasOn) {
+            GlStateManager.enableAlpha();
+            GL11.glEnable(GL11.GL_ALPHA_TEST);
+        }
+        if (cullWasOn) {
+            GlStateManager.enableCull();
+            GL11.glEnable(GL11.GL_CULL_FACE);
+        }
     }
 
     /** Vertical gradient between two ARGB colors. */
@@ -95,19 +121,26 @@ public final class Draw {
         beginShape();
         setColor(color);
 
-        GL11.glBegin(GL11.GL_POLYGON);
+        // GL_POLYGON is deprecated and buggy on several drivers. A triangle
+        // fan over the same convex outline is reliable everywhere.
+        GL11.glBegin(GL11.GL_TRIANGLE_FAN);
         int segments = 8;
         arc(x + r, y + r, r, 180, 270, segments);
-        arc(x + w - r, y + r, r, 270, 360, segments);
-        arc(x + w - r, y + h - r, r, 0, 90, segments);
-        arc(x + r, y + h - r, r, 90, 180, segments);
+        arc(x + w - r, y + r, r, 270, 360, segments, 1);
+        arc(x + w - r, y + h - r, r, 0, 90, segments, 1);
+        arc(x + r, y + h - r, r, 90, 180, segments, 1);
         GL11.glEnd();
 
         endShape();
     }
 
     private static void arc(float cx, float cy, float r, float startDeg, float endDeg, int segments) {
-        for (int i = 0; i <= segments; i++) {
+        arc(cx, cy, r, startDeg, endDeg, segments, 0);
+    }
+
+    private static void arc(float cx, float cy, float r, float startDeg, float endDeg,
+                            int segments, int first) {
+        for (int i = first; i <= segments; i++) {
             double angle = Math.toRadians(startDeg + (endDeg - startDeg) * i / (double) segments);
             GL11.glVertex2d(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
         }
@@ -119,7 +152,7 @@ public final class Draw {
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y, 0f);
         GlStateManager.scale(scale, scale, 1f);
-        font.drawStringWithShadow(text, 0, 0, color);
+        TextRenderer.draw(font, text, 0f, 0f, color, true);
         GlStateManager.popMatrix();
     }
 
@@ -136,7 +169,7 @@ public final class Draw {
         }
         beginShape();
         setColor(color);
-        GL11.glBegin(GL11.GL_POLYGON);
+        GL11.glBegin(GL11.GL_TRIANGLE_FAN);
         for (int i = 0; i < xs.length; i++) {
             GL11.glVertex2f(xs[i], ys[i]);
         }

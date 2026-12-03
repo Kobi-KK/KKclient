@@ -3,12 +3,11 @@ package com.kkclient.hud;
 import com.kkclient.ClientEvents;
 import com.kkclient.module.ModuleManager;
 import com.kkclient.ui.Draw;
+import com.kkclient.ui.TextRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.texture.ITextureObject;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.potion.Potion;
@@ -30,8 +29,6 @@ import java.util.Date;
 public final class HudOverlay {
 
     private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm:ss");
-    private static final ResourceLocation FONT_LOCATION =
-            new ResourceLocation("textures/font/ascii.png");
 
     private int fps;
     private int frames;
@@ -180,31 +177,11 @@ public final class HudOverlay {
     }
 
     private static void drawLine(FontRenderer font, String text, int x, int y) {
-        bindFont();
-        font.drawStringWithShadow(text, x, y, 0xFFFFFFFF);
+        TextRenderer.draw(font, text, x, y, 0xFFFFFFFF, true);
     }
 
     private static void drawRight(FontRenderer font, String text, int right, int y, int color) {
-        bindFont();
-        font.drawStringWithShadow(text, right - font.getStringWidth(text), y, color);
-    }
-
-    /**
-     * Forces the font atlas. Without this a resource pack or OptiFine can leave
-     * the block atlas bound while GlStateManager believes the font is active,
-     * which makes every HUD string render as random item sprites.
-     */
-    private static void bindFont() {
-        try {
-            Minecraft mc = Minecraft.getMinecraft();
-            ITextureObject texture = mc.getTextureManager().getTexture(FONT_LOCATION);
-            if (texture != null && texture.getGlTextureId() > 0) {
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture.getGlTextureId());
-                GlStateManager.bindTexture(texture.getGlTextureId());
-            }
-        } catch (RuntimeException ignored) {
-            // Font renderer will bind on its own if the lookup fails.
-        }
+        TextRenderer.draw(font, text, right - font.getStringWidth(text), y, color, true);
     }
 
     private int drawPotionEffects(Minecraft mc, FontRenderer font, int width, int y) {
@@ -325,7 +302,7 @@ public final class HudOverlay {
         Draw.roundedRect(x, y, width, height, 3f, pressed ? 0xCCFFFFFF : 0x22FFFFFF);
         int color = pressed ? 0xFF101014 : 0xFFE8E8E8;
         int textWidth = font.getStringWidth(label);
-        bindFont();
-        font.drawStringWithShadow(label, x + (width - textWidth) / 2, y + (height - 8) / 2, color);
+        TextRenderer.draw(font, label, x + (width - textWidth) / 2f, y + (height - 8) / 2f,
+                color, true);
     }
 }

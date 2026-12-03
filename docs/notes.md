@@ -48,8 +48,30 @@ Utility: Zoom (**hold C**).
 
 **FPS Boost** is a one-click low-end preset: 4 chunk render distance, no new
 particles, no clouds, no entity shadows and fast lighting. It restores your old
-video settings when disabled. Motion Blur trails the previous frame; it is off by
-default because it costs a full-screen copy per frame on weak GPUs.
+video settings when disabled.
+
+**Motion Blur** uses two real framebuffers and blends the previous accumulated
+frame over the new one (the same ping-pong technique FrostClient uses for
+1.8.9). It is applied before the HUD, so text stays sharp. It is off by default
+because the two full-screen copies cost GPU time on weak hardware.
+
+## Rendering notes
+
+The whole KKclient UI draws its own text straight from the vanilla font atlas
+(`textures/font/ascii.png`) with explicit raw-GL binding instead of going through
+`FontRenderer`. This is deliberate: `FontRenderer` binds through
+`GlStateManager`, whose texture cache can go out of sync with other mods or
+resource packs. When that happens the glyph bind is skipped and text samples the
+block/item atlas - the "random sprite fragments" HUD bug. Our renderer binds the
+atlas itself on every string, so that failure mode cannot happen.
+
+`MixinFontRenderer` applies the same raw binding to vanilla screens (chat,
+options, server list). The client logs `Font atlas hook: active` (or
+`NOT APPLIED`) about two seconds after joining a world; if it says NOT APPLIED,
+the mixin did not load and the log should be reported.
+
+Shapes use immediate-mode triangles with texture unit 0 cleared and both the raw
+and cached texture state reset, so no shape can accidentally sample the atlas.
 
 ## Performance
 

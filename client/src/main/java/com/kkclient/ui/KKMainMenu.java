@@ -50,18 +50,18 @@ public class KKMainMenu extends GuiScreen {
         drawSpacedText("KKCLIENT", cx, logoY, scale, 2.2f, 0xFFFFFFFF);
 
         String subtitle = "MINECRAFT 1.8.9";
-        this.fontRendererObj.drawStringWithShadow(subtitle,
-                (int) (cx - this.fontRendererObj.getStringWidth(subtitle) / 2f),
-                (int) (logoY + 10f * scale + 8f), 0xFF6E6F79);
+        TextRenderer.draw(this.fontRendererObj, subtitle,
+                cx - this.fontRendererObj.getStringWidth(subtitle) / 2f,
+                logoY + 10f * scale + 8f, 0xFF6E6F79, true);
 
         super.drawScreen(mouseX, mouseY, partialTicks);
 
         String made = "Made by Kobi";
-        this.fontRendererObj.drawStringWithShadow(made,
-                (int) (cx - this.fontRendererObj.getStringWidth(made) / 2f),
-                this.height - 12, 0xFF5C5D66);
+        TextRenderer.draw(this.fontRendererObj, made,
+                cx - this.fontRendererObj.getStringWidth(made) / 2f,
+                this.height - 12f, 0xFF5C5D66, true);
 
-        this.fontRendererObj.drawStringWithShadow("v" + KKClient.VERSION, 6, 6, 0xFF4C4D56);
+        TextRenderer.draw(this.fontRendererObj, "v" + KKClient.VERSION, 6f, 6f, 0xFF4C4D56, true);
     }
 
     private void drawBackground() {

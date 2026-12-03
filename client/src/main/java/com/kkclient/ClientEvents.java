@@ -38,6 +38,8 @@ public final class ClientEvents {
     private boolean rightShiftDown;
     private float savedGamma = Float.NaN;
 
+    private int fontHookTicks;
+
     private boolean fpsBoostApplied;
     private int savedParticles;
     private int savedClouds;
@@ -58,6 +60,14 @@ public final class ClientEvents {
             toggleModMenu(mc);
         }
         this.rightShiftDown = down;
+
+        // One-shot diagnostic: it tells support whether the font mixin really
+        // applied in the running game.
+        if (!FontHook.reported && mc.thePlayer != null && ++this.fontHookTicks >= 40) {
+            FontHook.reported = true;
+            KKClient.getLogger().info("Font atlas hook: {}",
+                    FontHook.applied ? "active" : "NOT APPLIED");
+        }
 
         updateFullBright(mc);
         updateFpsBoost(mc);
@@ -164,6 +174,10 @@ public final class ClientEvents {
     private void toggleModMenu(Minecraft mc) {
         if (mc.currentScreen instanceof KKModMenu) {
             KKModMenu menu = (KKModMenu) mc.currentScreen;
+            if (menu.isSearchFocused()) {
+                // Right Shift is being used to type an uppercase character.
+                return;
+            }
             mc.displayGuiScreen(menu.getParentScreen());
             return;
         }

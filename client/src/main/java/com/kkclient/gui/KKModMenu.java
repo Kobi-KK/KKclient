@@ -4,6 +4,7 @@ import com.kkclient.KKClient;
 import com.kkclient.module.Module;
 import com.kkclient.module.ModuleManager;
 import com.kkclient.ui.Draw;
+import com.kkclient.ui.TextRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import org.lwjgl.input.Keyboard;
@@ -45,6 +46,11 @@ public class KKModMenu extends GuiScreen {
 
     public GuiScreen getParentScreen() {
         return this.parent;
+    }
+
+    /** True while the search field owns the keyboard (so Shift types, not closes). */
+    public boolean isSearchFocused() {
+        return this.searchFocused;
     }
 
     // ------------------------------------------------------------------ layout
@@ -181,13 +187,14 @@ public class KKModMenu extends GuiScreen {
 
         Draw.scaledText(this.fontRendererObj, "KKCLIENT", px + 36, py + 13, 0xFFFFFFFF, 1.15f);
         String section = "MODS";
-        this.fontRendererObj.drawStringWithShadow(section,
+        TextRenderer.draw(this.fontRendererObj, section,
                 px + 36 + (int) (this.fontRendererObj.getStringWidth("KKCLIENT") * 1.15f) + 8,
-                py + 16, 0xFF6F707A);
+                py + 16, 0xFF6F707A, true);
 
         String hint = "RIGHT SHIFT TO CLOSE";
-        this.fontRendererObj.drawStringWithShadow(hint,
-                px + pw - 34 - this.fontRendererObj.getStringWidth(hint), py + 16, 0xFF5F606A);
+        TextRenderer.draw(this.fontRendererObj, hint,
+                px + pw - 34 - this.fontRendererObj.getStringWidth(hint), py + 16,
+                0xFF5F606A, true);
 
         int closeX = px + pw - 20;
         int closeY = py + 16;
@@ -211,9 +218,9 @@ public class KKModMenu extends GuiScreen {
             } else {
                 Draw.roundedRect(x, y, width, 18, 3f, hovered ? 0x26FFFFFF : 0x12FFFFFF);
             }
-            this.fontRendererObj.drawStringWithShadow(label,
-                    x + (width - this.fontRendererObj.getStringWidth(label)) / 2, y + 5,
-                    active ? 0xFF101216 : (hovered ? 0xFFE6E6EA : 0xFF9B9CA6));
+            TextRenderer.draw(this.fontRendererObj, label,
+                    x + (width - this.fontRendererObj.getStringWidth(label)) / 2f, y + 5f,
+                    active ? 0xFF101216 : (hovered ? 0xFFE6E6EA : 0xFF9B9CA6), true);
             x += width + 5;
         }
 
@@ -233,7 +240,7 @@ public class KKModMenu extends GuiScreen {
                 color = 0xFF686974;
             }
             String fitted = fit(shown, searchWidth() - 12);
-            this.fontRendererObj.drawStringWithShadow(fitted, sx + 6, sy + 5, color);
+            TextRenderer.draw(this.fontRendererObj, fitted, sx + 6f, sy + 5f, color, true);
             if (this.searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
                 int caret = sx + 6 + this.fontRendererObj.getStringWidth(fitted);
                 Draw.rect(caret, sy + 4, 1, 10, 0xFFE8E8EC);
@@ -284,14 +291,14 @@ public class KKModMenu extends GuiScreen {
         drawIcon(module.getCategory(), cx, iconY);
 
         String name = fit(module.getName(), width - 14);
-        this.fontRendererObj.drawStringWithShadow(name,
-                (int) (cx - this.fontRendererObj.getStringWidth(name) / 2f), y + 33,
-                module.isEnabled() ? 0xFFFFFFFF : 0xFFD3D4DA);
+        TextRenderer.draw(this.fontRendererObj, name,
+                cx - this.fontRendererObj.getStringWidth(name) / 2f, y + 33f,
+                module.isEnabled() ? 0xFFFFFFFF : 0xFFD3D4DA, true);
 
         Draw.rect(x + 10, y + 45, width - 20, 1, 0x18FFFFFF);
-        String options = "OPTIONS";
-        Draw.scaledText(this.fontRendererObj, options,
-                cx - this.fontRendererObj.getStringWidth(options) * 0.7f / 2f,
+        String tag = shortCategory(module.getCategory());
+        Draw.scaledText(this.fontRendererObj, tag,
+                cx - this.fontRendererObj.getStringWidth(tag) * 0.7f / 2f,
                 y + 50, 0xFF777884, 0.7f);
 
         int barY = y + CARD_HEIGHT - 22;
@@ -302,9 +309,9 @@ public class KKModMenu extends GuiScreen {
             Draw.roundedRect(x + 5, barY, width - 10, 17, 3f, 0x14FFFFFF);
         }
         String status = on ? "ENABLED" : "DISABLED";
-        this.fontRendererObj.drawStringWithShadow(status,
-                (int) (cx - this.fontRendererObj.getStringWidth(status) / 2f), barY + 5,
-                0xFFFFFFFF);
+        TextRenderer.draw(this.fontRendererObj, status,
+                cx - this.fontRendererObj.getStringWidth(status) / 2f, barY + 5f,
+                0xFFFFFFFF, true);
     }
 
     private void drawIcon(String category, float cx, float cy) {
@@ -350,12 +357,14 @@ public class KKModMenu extends GuiScreen {
         String left = visibleModules().size() + " modules";
         String right = countEnabled() + " enabled";
         int y = py + ph - FOOTER_HEIGHT + 2;
-        this.fontRendererObj.drawStringWithShadow(left, px + 14, y, 0xFF5F606A);
-        this.fontRendererObj.drawStringWithShadow(right,
-                px + pw - 14 - this.fontRendererObj.getStringWidth(right), y, 0xFF5F606A);
+        TextRenderer.draw(this.fontRendererObj, left, px + 14f, y, 0xFF5F606A, true);
+        TextRenderer.draw(this.fontRendererObj, right,
+                px + pw - 14 - this.fontRendererObj.getStringWidth(right), y,
+                0xFF5F606A, true);
         String version = "v" + KKClient.VERSION;
-        this.fontRendererObj.drawStringWithShadow(version,
-                px + pw / 2 - this.fontRendererObj.getStringWidth(version) / 2, y, 0xFF4A4B54);
+        TextRenderer.draw(this.fontRendererObj, version,
+                px + pw / 2f - this.fontRendererObj.getStringWidth(version) / 2f, y,
+                0xFF4A4B54, true);
     }
 
     private int countEnabled() {
@@ -380,6 +389,25 @@ public class KKModMenu extends GuiScreen {
 
     private void endScissor() {
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
+    }
+
+    private static String shortCategory(String category) {
+        if (ModuleManager.CAT_HUD.equalsIgnoreCase(category)) {
+            return "HUD";
+        }
+        if (ModuleManager.CAT_PVP.equalsIgnoreCase(category)) {
+            return "PVP";
+        }
+        if (ModuleManager.CAT_PERFORMANCE.equalsIgnoreCase(category)) {
+            return "PERF";
+        }
+        if (ModuleManager.CAT_UTILITY.equalsIgnoreCase(category)) {
+            return "UTIL";
+        }
+        if (ModuleManager.CAT_COSMETICS.equalsIgnoreCase(category)) {
+            return "COSM";
+        }
+        return category == null ? "" : category.toUpperCase();
     }
 
     private String fit(String text, int maxWidth) {
@@ -408,6 +436,10 @@ public class KKModMenu extends GuiScreen {
         int pw = panelWidth();
         int ph = panelHeight();
 
+        // Clicking anywhere outside the search field drops focus, so typing
+        // cannot silently keep filtering after a tab or card was clicked.
+        this.searchFocused = false;
+
         if (mouseX >= px + pw - 30 && mouseX <= px + pw - 10
                 && mouseY >= py + 8 && mouseY <= py + 28) {
             close();
@@ -430,6 +462,7 @@ public class KKModMenu extends GuiScreen {
             if (mouseX >= x && mouseX < x + width && mouseY >= tabsY() && mouseY < tabsY() + 18) {
                 this.category = TAB_CATEGORIES[i];
                 this.scroll = 0;
+                this.search = "";
                 this.searchFocused = false;
                 return;
             }
