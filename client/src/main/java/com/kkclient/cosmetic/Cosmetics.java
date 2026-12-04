@@ -9,6 +9,7 @@ import com.kkclient.module.ModuleManager;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ImageBufferDownload;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.entity.player.EntityPlayer;
@@ -146,7 +147,10 @@ public final class Cosmetics {
             if (raw == null) {
                 return;
             }
-            BufferedImage parsed = mc.getSkinManager().parseUserSkin(raw);
+            // ImageBufferDownload does the legacy 64x32 -> 64x64 conversion
+            // and the vanilla alpha fixes. SkinManager does not expose
+            // parseUserSkin itself; it is a method of IImageBuffer.
+            BufferedImage parsed = new ImageBufferDownload().parseUserSkin(raw);
             if (parsed == null) {
                 return;
             }
