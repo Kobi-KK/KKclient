@@ -710,7 +710,30 @@ def find_version_entry():
             return v
     raise RuntimeError("Minecraft 1.8.9 not found in manifest")
 
+def local_version_json(game_dir, log):
+    """Return the installed 1.8.9 version JSON without contacting Mojang.
+
+    A previous launch already downloaded the version JSON and client jar. When
+    both are present we can reuse them, which keeps Play working when
+    piston-meta.mojang.com cannot be resolved (offline / DNS trouble).
+    """
+    vdir = os.path.join(game_dir, "versions", "1.8.9")
+    jpath = os.path.join(vdir, "1.8.9.json")
+    jar = os.path.join(vdir, "1.8.9.jar")
+    if not os.path.exists(jpath) or not os.path.exists(jar):
+        return None
+    try:
+        with open(jpath, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        log(f"Local version JSON unreadable, re-downloading: {e}")
+        return None
+
 def install_version_json(game_dir, log):
+    local = local_version_json(game_dir, log)
+    if local is not None:
+        log("Using installed Minecraft 1.8.9 files")
+        return local, None
     entry = find_version_entry()
     vdir = os.path.join(game_dir, "versions", "1.8.9")
     os.makedirs(vdir, exist_ok=True)
@@ -1600,7 +1623,7 @@ class App(ctk.CTk):
                 return
             self.cfg["java_path"] = java
 
-            self.status("Fetching manifest...")
+            self.status("Checking Minecraft files...")
             self.set_progress(0.02)
             vjson, entry = install_version_json(self.game_dir, self.log)
 
