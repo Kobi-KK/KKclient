@@ -15,6 +15,7 @@ import java.util.WeakHashMap;
 public class KKButton extends GuiButton {
 
     private static final Map<GuiButton, Float> HOVER = new WeakHashMap<GuiButton, Float>();
+    private static final Map<Class<?>, Boolean> CUSTOM_DRAG = new WeakHashMap<Class<?>, Boolean>();
     private static final long FRAME_MS = 16L;
 
     private float hover = 0f;
@@ -36,6 +37,30 @@ public class KKButton extends GuiButton {
                 && mouseX < this.xPosition + this.width && mouseY < this.yPosition + this.height;
         this.hover += ((hovered ? 1f : 0f) - this.hover) * Math.min(1f, dt * 12f);
         paint(mc, this, this.hover);
+    }
+
+    /**
+     * True when a button class overrides {@code mouseDragged}. Vanilla draws
+     * sliders and volume controls from inside {@code GuiButton.drawButton}
+     * (it calls {@code mouseDragged} there), so those buttons must keep the
+     * vanilla method instead of being replaced by the flat button painter.
+     */
+    public static boolean hasCustomDrag(GuiButton button) {
+        Class<?> type = button.getClass();
+        Boolean cached = CUSTOM_DRAG.get(type);
+        if (cached == null) {
+            boolean custom = false;
+            try {
+                java.lang.reflect.Method method = type.getDeclaredMethod(
+                        "mouseDragged", Minecraft.class, int.class, int.class);
+                custom = method.getDeclaringClass() != GuiButton.class;
+            } catch (NoSuchMethodException ignored) {
+                // No override in this class.
+            }
+            cached = Boolean.valueOf(custom);
+            CUSTOM_DRAG.put(type, cached);
+        }
+        return cached.booleanValue();
     }
 
     /**
