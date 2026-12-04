@@ -178,7 +178,7 @@ public class KKModMenu extends GuiScreen {
         drawHeader(px, py, pw, mouseX, mouseY);
         drawTabs(px, py, pw, mouseX, mouseY);
         drawGrid(mouseX, mouseY);
-        drawFooter(px, py, pw, ph);
+        drawFooter(px, py, pw, ph, mouseX, mouseY);
     }
 
     private void drawHeader(int px, int py, int pw, int mouseX, int mouseY) {
@@ -353,18 +353,61 @@ public class KKModMenu extends GuiScreen {
         Draw.roundedRect(x, thumbY, 2, thumbHeight, 1f, 0x99FFFFFF);
     }
 
-    private void drawFooter(int px, int py, int pw, int ph) {
-        String left = visibleModules().size() + " modules";
-        String right = countEnabled() + " enabled";
-        int y = py + ph - FOOTER_HEIGHT + 2;
-        TextRenderer.draw(this.fontRendererObj, left, px + 14f, y, 0xFF5F606A, true);
-        TextRenderer.draw(this.fontRendererObj, right,
-                px + pw - 14 - this.fontRendererObj.getStringWidth(right), y,
-                0xFF5F606A, true);
+    private int footerY() {
+        return panelY() + panelHeight() - FOOTER_HEIGHT;
+    }
+
+    private int footerButtonWidth(String label) {
+        return this.fontRendererObj.getStringWidth(label) + 14;
+    }
+
+    private int skinButtonX() {
+        return panelX() + panelWidth() - 14 - footerButtonWidth("SKIN");
+    }
+
+    private int hudButtonX() {
+        return skinButtonX() - 6 - footerButtonWidth("HUD");
+    }
+
+    private void drawFooter(int px, int py, int pw, int ph, int mouseX, int mouseY) {
+        int y = footerY();
+        Draw.rect(px + 1, y - 4, pw - 2, 1, 0x18FFFFFF);
+        String left = visibleModules().size() + " modules  /  " + countEnabled() + " on";
+        TextRenderer.draw(this.fontRendererObj, left, px + 14f, y + 4f, 0xFF5F606A, true);
         String version = "v" + KKClient.VERSION;
         TextRenderer.draw(this.fontRendererObj, version,
-                px + pw / 2f - this.fontRendererObj.getStringWidth(version) / 2f, y,
+                px + pw / 2f - this.fontRendererObj.getStringWidth(version) / 2f, y + 4f,
                 0xFF4A4B54, true);
+        drawFooterButton(hudButtonX(), y, "HUD", mouseX, mouseY);
+        drawFooterButton(skinButtonX(), y, "SKIN", mouseX, mouseY);
+    }
+
+    private void drawFooterButton(int x, int y, String label, int mouseX, int mouseY) {
+        int width = footerButtonWidth(label);
+        boolean hovered = mouseX >= x && mouseX < x + width
+                && mouseY >= y && mouseY < y + 15;
+        Draw.roundedRect(x, y, width, 15, 3f, hovered ? 0x30FFFFFF : 0x18FFFFFF);
+        TextRenderer.draw(this.fontRendererObj, label,
+                x + (width - this.fontRendererObj.getStringWidth(label)) / 2f,
+                y + 4f, hovered ? 0xFFFFFFFF : 0xFFB9BAC3, true);
+    }
+
+    private boolean footerButtonClicked(int mouseX, int mouseY) {
+        int y = footerY();
+        if (mouseY < y || mouseY >= y + 15) {
+            return false;
+        }
+        int hudX = hudButtonX();
+        if (mouseX >= hudX && mouseX < hudX + footerButtonWidth("HUD")) {
+            this.mc.displayGuiScreen(new HudEditorScreen(this));
+            return true;
+        }
+        int skinX = skinButtonX();
+        if (mouseX >= skinX && mouseX < skinX + footerButtonWidth("SKIN")) {
+            this.mc.displayGuiScreen(new KKSkinScreen(this));
+            return true;
+        }
+        return false;
     }
 
     private int countEnabled() {
@@ -439,6 +482,10 @@ public class KKModMenu extends GuiScreen {
         // Clicking anywhere outside the search field drops focus, so typing
         // cannot silently keep filtering after a tab or card was clicked.
         this.searchFocused = false;
+
+        if (footerButtonClicked(mouseX, mouseY)) {
+            return;
+        }
 
         if (mouseX >= px + pw - 30 && mouseX <= px + pw - 10
                 && mouseY >= py + 8 && mouseY <= py + 28) {

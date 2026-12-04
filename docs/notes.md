@@ -32,19 +32,65 @@ every card. Click a card to toggle that module. Toggles are saved to
 The title screen is intentionally minimal: **PLAY**, **MULTIPLAYER**, **QUIT**,
 a small mods-grid button in the bottom-left and a gear button in the bottom-right
 that opens the video settings. The KKclient wordmark is text for now and will be
-replaced by the supplied logo.
+replaced by the supplied logo. A 3D preview of your skin stands on the left side;
+it uses the real player model, so the hat, jacket and sleeve layers are visible.
 
 ## Live modules
 
-HUD: FPS, CPS, Coordinates, Direction HUD, Clock, Memory Usage, Ping, Key Strokes,
-Armor Status, Potion Effects, Saturation, Server Address, Playtime, Day Counter,
-Combo Counter, Reach Display, PvP Info, Item Counter.
+Every module in the menu is connected to real code. There are no placeholder
+toggles.
 
-PvP: Toggle Sprint, Snaplook (**hold X**).
+HUD: Watermark, FPS, CPS (left / right), Speed, Coordinates (X/Y/Z + biome +
+dimension), Direction, Clock, Memory, Ping, Saturation, PvP Info, Server
+Address, Playtime, Day Counter, Key Strokes (WASD, LMB/RMB, space), Potion
+Effects, Armor Status, Scoreboard, Combo Counter, Reach Display, Item Counter,
+Stopwatch, WAILA, Target Info and a custom Crosshair.
 
-Performance: FPS Boost, Full Bright, Fog Customizer, Particle Changer, Motion Blur.
+PvP: Toggle Sprint, Toggle Sneak, Hurt Cam, Block Outline, Snaplook (**hold X**).
 
-Utility: Zoom (**hold C**).
+Performance: FPS Boost, Motion Blur, Full Bright, Fog Customizer, Particle
+Changer, Time Changer (locks the client-side time to noon on multiplayer
+servers), Weather Changer (clears rain and thunder), FOV Changer (+25% field of
+view).
+
+Utility: Zoom (**hold C**), Copy Coordinates (**press K**).
+
+Cosmetics: Custom Skin and Custom Cape.
+
+The vanilla sidebar is hidden while the Scoreboard HUD is enabled; the client
+draws its own clean scoreboard so it can be moved and scaled in the HUD editor.
+
+## HUD editor
+
+Open the mod menu and click **HUD** in the footer. Every enabled HUD element gets
+a box:
+
+- **Drag** a box to move it.
+- **Scroll** over a box to change its scale (0.6x to 1.8x).
+- **Right click** a box to reset that element.
+- **Esc** or **DONE** saves and closes; **RESET** restores every default.
+
+Positions are saved as fractions of the screen in
+`config/kkclient-hud.properties`, so the layout survives window resizes and GUI
+scale changes. Only enabled modules are shown in the editor.
+
+## Skin and cape
+
+Open the mod menu and click **SKIN** in the footer. The folder
+`<game dir>/kkclient/` holds:
+
+- `skin.png` - a 64x64 skin (old 64x32 skins are converted automatically).
+- `cape.png` - a 64x32 cape.
+
+Replace the files at any time; the client reloads them within a second. The
+screen also has a username field and a **GET SKIN** button which downloads that
+player's current Mojang skin (and cape, if the profile has one) and saves them
+as the two files above. The title-screen preview and the in-game player update
+immediately.
+
+The custom skin and cape are client-side cosmetics: other players keep seeing
+your normal Mojang skin. That is what the vanilla server allows without
+changing your Mojang account.
 
 **FPS Boost** is a one-click low-end preset: 4 chunk render distance, no new
 particles, no clouds, no entity shadows and fast lighting. It restores your old

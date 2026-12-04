@@ -1,41 +1,145 @@
 package com.kkclient.hud;
 
 import com.kkclient.ClientEvents;
+import com.kkclient.KKClient;
+import com.kkclient.gui.HudEditorScreen;
 import com.kkclient.module.ModuleManager;
 import com.kkclient.ui.Draw;
 import com.kkclient.ui.TextRenderer;
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.List;
 
 /**
- * Draws every live HUD module (FPS, CPS, coordinates, direction, clock,
- * memory, ping, saturation, server, playtime, day, combo, reach, held item,
- * potions, armor and keystrokes).
+ * Draws every live HUD module.
+ *
+ * Each element has its own position and scale in {@link HudLayout}. The same
+ * measurement code is used by {@link HudEditorScreen}, so dragging a box in
+ * the editor moves exactly what is drawn here.
  */
 public final class HudOverlay {
 
-    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm:ss");
+    private static final String[] HUD_IDS = {
+            "watermark", "fps", "cps", "speed", "coordinates", "direction", "clock",
+            "memory", "ping", "saturation", "pvpinfo", "serveraddress", "playtime",
+            "daycounter", "keystrokes", "potioneffects", "armorstatus", "scoreboard",
+            "combo", "reach", "itemcounter", "stopwatch", "waila", "targetinfo",
+            "crosshair"
+    };
 
-    private int fps;
-    private int frames;
-    private long fpsWindowStart;
-    private long clockSecond = -1L;
-    private String clockText = "";
-    private long sessionStart;
+    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm:ss");
+    private static final int LINE = 10;
+
+    private static int fps;
+    private static int frames;
+    private static long fpsWindowStart;
+    private static long clockSecond = -1L;
+    private static String clockText = "";
+    private static long sessionStart;
+    private static long stopwatchStart;
+    private static float speed;
+    private static double lastSpeedX;
+    private static double lastSpeedZ;
+    private static long lastSpeedSample;
+    private static int tickCounter;
+
+    /** A measured HUD element, used by rendering and by the drag editor. */
+    public static final class HudBox {
+        public final String id;
+        public final int x;
+        public final int y;
+        public final int w;
+        public final int h;
+
+        HudBox(String id, int x, int y, int w, int h) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+        }
+
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= this.x && mouseX < this.x + this.w
+                    && mouseY >= this.y && mouseY < this.y + this.h;
+        }
+    }
+
+    private enum Align {
+        LEFT, RIGHT, CENTER
+    }
+
+    @SubscribeEvent
+    public void onRenderPre(RenderGameOverlayEvent.Pre event) {
+        if (event.type == RenderGameOverlayEvent.ElementType.CROSSHAIRS
+                && ModuleManager.isEnabled("crosshair")) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null || mc.theWorld == null) {
+            lastSpeedSample = 0L;
+            stopwatchStart = 0L;
+            return;
+        }
+        if (sessionStart == 0L) {
+            sessionStart = System.currentTimeMillis();
+        }
+        if (ModuleManager.isEnabled("stopwatch")) {
+            if (stopwatchStart == 0L) {
+                stopwatchStart = System.currentTimeMillis();
+            }
+        } else {
+            stopwatchStart = 0L;
+        }
+
+        tickCounter++;
+        if (tickCounter % 5 == 0) {
+            long now = System.currentTimeMillis();
+            if (lastSpeedSample != 0L && now > lastSpeedSample) {
+                double dx = mc.thePlayer.posX - lastSpeedX;
+                double dz = mc.thePlayer.posZ - lastSpeedZ;
+                double perSecond = Math.sqrt(dx * dx + dz * dz) * 1000.0D
+                        / (double) (now - lastSpeedSample);
+                speed = (float) (speed * 0.5D + perSecond * 0.5D);
+            }
+            lastSpeedX = mc.thePlayer.posX;
+            lastSpeedZ = mc.thePlayer.posZ;
+            lastSpeedSample = now;
+        }
+    }
 
     @SubscribeEvent
     public void onRenderOverlay(RenderGameOverlayEvent.Post event) {
@@ -43,17 +147,20 @@ public final class HudOverlay {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.gameSettings.hideGUI || mc.currentScreen != null || mc.thePlayer == null || mc.theWorld == null) {
+        boolean editor = mc.currentScreen instanceof HudEditorScreen;
+        if (mc.gameSettings.hideGUI || mc.thePlayer == null || mc.theWorld == null) {
             return;
         }
-        if (this.sessionStart == 0L) {
-            this.sessionStart = System.currentTimeMillis();
+        if (mc.currentScreen != null && !editor) {
+            return;
+        }
+        if (sessionStart == 0L) {
+            sessionStart = System.currentTimeMillis();
         }
 
-        // Draw the HUD with a clean, predictable GL state. Raw GL is used next
-        // to GlStateManager so a desynced cache cannot leave textures on.
         boolean depthWasOn = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean lightingWasOn = GL11.glIsEnabled(GL11.GL_LIGHTING);
+        boolean blendWasOn = GL11.glIsEnabled(GL11.GL_BLEND);
         GlStateManager.disableDepth();
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GlStateManager.disableLighting();
@@ -62,95 +169,25 @@ public final class HudOverlay {
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GlStateManager.color(1f, 1f, 1f, 1f);
+        GlStateManager.setActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
 
         updateFps();
-        ScaledResolution resolution = event.resolution;
         FontRenderer font = mc.fontRendererObj;
-        int y = 4;
+        ScaledResolution resolution = event.resolution;
+        int width = resolution.getScaledWidth();
+        int height = resolution.getScaledHeight();
 
-        if (ModuleManager.isEnabled("fps")) {
-            drawLine(font, "FPS: " + this.fps, 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("cps")) {
-            drawLine(font, "CPS: " + ClientEvents.clicksPerSecond(), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("coordinates")) {
-            EntityPlayer player = mc.thePlayer;
-            drawLine(font, "XYZ: " + MathHelper.floor_double(player.posX) + ", "
-                    + MathHelper.floor_double(player.posY) + ", "
-                    + MathHelper.floor_double(player.posZ), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("direction")) {
-            drawLine(font, "Facing: " + direction(mc.thePlayer.rotationYaw), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("clock")) {
-            drawLine(font, "Time: " + clock(), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("memory")) {
-            Runtime runtime = Runtime.getRuntime();
-            long used = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
-            long max = runtime.maxMemory() / (1024L * 1024L);
-            drawLine(font, "Memory: " + used + "/" + max + " MB", 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("ping")) {
-            drawLine(font, "Ping: " + ping(mc), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("saturation")) {
-            drawLine(font, "Saturation: " + round1(mc.thePlayer.getFoodStats().getSaturationLevel()), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("pvpinfo")) {
-            drawLine(font, "HP: " + MathHelper.ceiling_float_int(mc.thePlayer.getHealth())
-                    + " | Armor: " + mc.thePlayer.getTotalArmorValue(), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("serveraddress")) {
-            drawLine(font, "Server: " + serverAddress(mc), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("playtime")) {
-            drawLine(font, "Playtime: " + duration(System.currentTimeMillis() - this.sessionStart), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("daycounter")) {
-            drawLine(font, "Day: " + (mc.theWorld.getWorldTime() / 24000L + 1L), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("combo")) {
-            drawLine(font, "Combo: " + ClientEvents.combo(), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("reach")) {
-            drawLine(font, "Reach: " + round1(ClientEvents.lastReach()), 4, y);
-            y += 10;
-        }
-        if (ModuleManager.isEnabled("itemcounter")) {
-            ItemStack held = mc.thePlayer.getHeldItem();
-            if (held != null) {
-                drawLine(font, "Item: " + held.getDisplayName() + " x" + held.stackSize, 4, y);
-            }
-            y += 10;
+        for (HudBox box : boxes(width, height, font)) {
+            renderBox(mc, font, box);
         }
 
-        int rightY = 4;
-        if (ModuleManager.isEnabled("potioneffects")) {
-            rightY = drawPotionEffects(mc, font, resolution.getScaledWidth(), rightY);
-        }
-        if (ModuleManager.isEnabled("armorstatus")) {
-            drawArmor(mc, font, resolution.getScaledWidth(), rightY);
-        }
-        if (ModuleManager.isEnabled("keystrokes")) {
-            drawKeystrokes(font, resolution);
+        if (!editor && ModuleManager.isEnabled("crosshair")) {
+            drawCrosshair(width, height);
         }
 
         GlStateManager.bindTexture(0);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GlStateManager.color(1f, 1f, 1f, 1f);
         if (depthWasOn) {
             GlStateManager.enableDepth();
@@ -160,72 +197,367 @@ public final class HudOverlay {
             GlStateManager.enableLighting();
             GL11.glEnable(GL11.GL_LIGHTING);
         }
+        if (!blendWasOn) {
+            GlStateManager.disableBlend();
+            GL11.glDisable(GL11.GL_BLEND);
+        }
     }
 
-    private void updateFps() {
+    // ------------------------------------------------------------------ layout
+
+    /**
+     * Measures every enabled HUD element at its saved position. Used both for
+     * drawing and for the editor's draggable outlines.
+     */
+    public static List<HudBox> boxes(int width, int height, FontRenderer font) {
+        List<HudBox> result = new ArrayList<HudBox>();
+        Minecraft mc = Minecraft.getMinecraft();
+        for (String id : HUD_IDS) {
+            if ("crosshair".equals(id) || !ModuleManager.isEnabled(id)) {
+                continue;
+            }
+            int[] size = measure(mc, font, id);
+            if (size[0] <= 0 || size[1] <= 0) {
+                continue;
+            }
+            HudLayout.Pos pos = HudLayout.get(id);
+            float scale = pos.scale;
+            int w = Math.max(1, Math.round(size[0] * scale));
+            int h = Math.max(1, Math.round(size[1] * scale));
+            int x;
+            Align align = align(id);
+            if (align == Align.RIGHT) {
+                x = Math.round(pos.x * width) - w;
+            } else if (align == Align.CENTER) {
+                x = Math.round(pos.x * width) - w / 2;
+            } else {
+                x = Math.round(pos.x * width);
+            }
+            int y = Math.round(pos.y * height);
+            result.add(new HudBox(id, x, y, w, h));
+        }
+        return result;
+    }
+
+    private static int[] measure(Minecraft mc, FontRenderer font, String id) {
+        if ("keystrokes".equals(id)) {
+            return new int[]{51, 69};
+        }
+        List<String> lines = content(mc, id);
+        if (lines.isEmpty()) {
+            // Keep a small placeholder so the editor can still grab elements
+            // that only have content in some situations (WAILA, target info,
+            // an empty scoreboard). The normal HUD draws nothing for these.
+            return new int[]{Math.max(48, font.getStringWidth(id) + 8), LINE};
+        }
+        int max = 0;
+        for (String line : lines) {
+            max = Math.max(max, font.getStringWidth(line));
+        }
+        return new int[]{max, lines.size() * LINE};
+    }
+
+    private static Align align(String id) {
+        if ("potioneffects".equals(id) || "armorstatus".equals(id)
+                || "scoreboard".equals(id) || "stopwatch".equals(id)
+                || "itemcounter".equals(id) || "combo".equals(id)
+                || "reach".equals(id) || "targetinfo".equals(id)) {
+            return Align.RIGHT;
+        }
+        if ("waila".equals(id)) {
+            return Align.CENTER;
+        }
+        return Align.LEFT;
+    }
+
+    // ------------------------------------------------------------------ render
+
+    private static void renderBox(Minecraft mc, FontRenderer font, HudBox box) {
+        if ("keystrokes".equals(box.id)) {
+            drawKeystrokes(font, box);
+            return;
+        }
+        List<String> lines = content(mc, box.id);
+        if (lines.isEmpty()) {
+            return;
+        }
+        HudLayout.Pos pos = HudLayout.get(box.id);
+        float scale = pos.scale;
+        if ("coordinates".equals(box.id) || "scoreboard".equals(box.id)
+                || "waila".equals(box.id)) {
+            Draw.roundedRect(box.x - 3, box.y - 3, box.w + 6, box.h + 4, 3f, 0x77000000);
+        }
+        int color = 0xFFF2F2F5;
+        Align align = align(box.id);
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            float lineWidth = font.getStringWidth(line) * scale;
+            float x = box.x;
+            if (align == Align.RIGHT) {
+                x = box.x + box.w - lineWidth;
+            } else if (align == Align.CENTER) {
+                x = box.x + (box.w - lineWidth) / 2f;
+            }
+            Draw.scaledText(font, line, x, box.y + i * LINE * scale, color, scale);
+        }
+    }
+
+    private static void drawCrosshair(int width, int height) {
+        int cx = width / 2;
+        int cy = height / 2;
+        int gap = 2;
+        int length = 5;
+        for (int pass = 0; pass < 2; pass++) {
+            int color = pass == 0 ? 0x99000000 : 0xFFFFFFFF;
+            int ox = pass == 0 ? 1 : 0;
+            int oy = pass == 0 ? 1 : 0;
+            Draw.rect(cx + gap + ox, cy + oy, length, 1, color);
+            Draw.rect(cx - gap - length + ox, cy + oy, length, 1, color);
+            Draw.rect(cx + ox, cy + gap + oy, 1, length, color);
+            Draw.rect(cx + ox, cy - gap - length + oy, 1, length, color);
+        }
+    }
+
+    private static void drawKeystrokes(FontRenderer font, HudBox box) {
+        float scale = HudLayout.get("keystrokes").scale;
+        int key = Math.max(10, Math.round(15f * scale));
+        int gap = Math.max(2, Math.round(3f * scale));
+        int row = key + gap;
+        int x = box.x;
+        int y = box.y;
+        int big = key * 3 + gap * 2;
+
+        drawKey(font, x + row, y, key, key, "W",
+                Keyboard.isKeyDown(Keyboard.KEY_W), scale);
+        drawKey(font, x, y + row, key, key, "A",
+                Keyboard.isKeyDown(Keyboard.KEY_A), scale);
+        drawKey(font, x + row, y + row, key, key, "S",
+                Keyboard.isKeyDown(Keyboard.KEY_S), scale);
+        drawKey(font, x + 2 * row, y + row, key, key, "D",
+                Keyboard.isKeyDown(Keyboard.KEY_D), scale);
+
+        int mouseWidth = (big - gap) / 2;
+        drawKey(font, x, y + 2 * row, mouseWidth, key, "LMB",
+                Mouse.isButtonDown(0), scale * 0.85f);
+        drawKey(font, x + mouseWidth + gap, y + 2 * row, mouseWidth, key, "RMB",
+                Mouse.isButtonDown(1), scale * 0.85f);
+
+        drawKey(font, x, y + 3 * row, big, key, "SPACE",
+                Keyboard.isKeyDown(Keyboard.KEY_SPACE), scale);
+    }
+
+    private static void drawKey(FontRenderer font, int x, int y, int w, int h,
+                                String label, boolean pressed, float textScale) {
+        Draw.roundedRect(x, y, w, h, 3f, pressed ? 0xCCFFFFFF : 0x55000000);
+        if (!pressed) {
+            Draw.roundedRect(x, y, w, h, 3f, 0x18FFFFFF);
+        }
+        int color = pressed ? 0xFF101014 : 0xFFE8E8EC;
+        float textWidth = font.getStringWidth(label) * textScale;
+        Draw.scaledText(font, label, x + (w - textWidth) / 2f,
+                y + (h - 8f * textScale) / 2f, color, textScale);
+    }
+
+    // ----------------------------------------------------------------- content
+
+    private static List<String> content(Minecraft mc, String id) {
+        List<String> lines = new ArrayList<String>();
+        EntityPlayer player = mc.thePlayer;
+        if ("watermark".equals(id)) {
+            lines.add("KKCLIENT v" + KKClient.VERSION);
+            return lines;
+        }
+        if ("fps".equals(id)) {
+            lines.add("FPS: " + fps);
+            return lines;
+        }
+        if ("cps".equals(id)) {
+            lines.add("CPS: " + ClientEvents.clicksPerSecond() + " / "
+                    + ClientEvents.rightClicksPerSecond());
+            return lines;
+        }
+        if ("speed".equals(id)) {
+            lines.add("Speed: " + round1(speed) + " b/s");
+            return lines;
+        }
+        if ("clock".equals(id)) {
+            lines.add("Time: " + clock());
+            return lines;
+        }
+        if ("memory".equals(id)) {
+            Runtime runtime = Runtime.getRuntime();
+            long used = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
+            long max = runtime.maxMemory() / (1024L * 1024L);
+            lines.add("Mem: " + used + "/" + max + " MB");
+            return lines;
+        }
+        if ("playtime".equals(id)) {
+            long start = sessionStart == 0L ? System.currentTimeMillis() : sessionStart;
+            lines.add("Playtime: " + duration(System.currentTimeMillis() - start));
+            return lines;
+        }
+        if ("stopwatch".equals(id)) {
+            long start = stopwatchStart == 0L ? System.currentTimeMillis() : stopwatchStart;
+            long millis = System.currentTimeMillis() - start;
+            lines.add("Stopwatch: " + clockDuration(millis));
+            return lines;
+        }
+
+        if (player == null || mc.theWorld == null) {
+            return lines;
+        }
+
+        if ("coordinates".equals(id)) {
+            int x = MathHelper.floor_double(player.posX);
+            int y = MathHelper.floor_double(player.posY);
+            int z = MathHelper.floor_double(player.posZ);
+            lines.add("XYZ: " + x + ", " + y + ", " + z);
+            String biome = mc.theWorld.getBiomeGenForCoords(new BlockPos(x, 0, z)).biomeName;
+            lines.add("Biome: " + biome);
+            lines.add("Dim: " + mc.theWorld.provider.getDimensionName());
+            return lines;
+        }
+        if ("direction".equals(id)) {
+            lines.add("Facing: " + direction(player.rotationYaw));
+            return lines;
+        }
+        if ("ping".equals(id)) {
+            lines.add("Ping: " + ping(mc));
+            return lines;
+        }
+        if ("saturation".equals(id)) {
+            lines.add("Sat: " + round1(player.getFoodStats().getSaturationLevel()));
+            return lines;
+        }
+        if ("pvpinfo".equals(id)) {
+            lines.add("HP: " + round1(player.getHealth() + player.getAbsorptionAmount()));
+            lines.add("Armor: " + player.getTotalArmorValue());
+            return lines;
+        }
+        if ("serveraddress".equals(id)) {
+            lines.add("Server: " + serverAddress(mc));
+            return lines;
+        }
+        if ("daycounter".equals(id)) {
+            // Use the raw world info time: the Time Changer mixin locks
+            // World.getWorldTime() to noon and would always report day 1.
+            lines.add("Day: " + (mc.theWorld.getWorldInfo().getWorldTime() / 24000L + 1L));
+            return lines;
+        }
+        if ("potioneffects".equals(id)) {
+            for (PotionEffect effect : player.getActivePotionEffects()) {
+                Potion potion = Potion.potionTypes[effect.getPotionID()];
+                if (potion == null) {
+                    continue;
+                }
+                String name = potion.getName();
+                if (effect.getAmplifier() > 0) {
+                    name = name + " " + (effect.getAmplifier() + 1);
+                }
+                lines.add(name + " " + durationSeconds(effect.getDuration() / 20));
+            }
+            return lines;
+        }
+        if ("armorstatus".equals(id)) {
+            ItemStack[] armor = player.inventory.armorInventory;
+            for (int i = armor.length - 1; i >= 0; i--) {
+                ItemStack stack = armor[i];
+                if (stack == null) {
+                    continue;
+                }
+                String text = strip(stack.getDisplayName());
+                if (stack.isItemStackDamageable()) {
+                    text = text + " " + (stack.getMaxDamage() - stack.getItemDamage());
+                }
+                lines.add(text);
+            }
+            return lines;
+        }
+        if ("scoreboard".equals(id)) {
+            Scoreboard board = mc.theWorld.getScoreboard();
+            ScoreObjective objective = board.getObjectiveInDisplaySlot(1);
+            if (objective == null) {
+                return lines;
+            }
+            lines.add(strip(objective.getDisplayName()));
+            Collection<Score> scores = board.getSortedScores(objective);
+            int count = 0;
+            for (Score score : scores) {
+                // Keep the panel readable on small windows: a full sidebar can
+                // have 15 entries, which would run off the bottom of the screen.
+                if (count++ >= 10) {
+                    break;
+                }
+                lines.add(strip(score.getPlayerName()) + ": " + score.getScorePoints());
+            }
+            return lines;
+        }
+        if ("combo".equals(id)) {
+            lines.add("Combo: " + ClientEvents.combo());
+            return lines;
+        }
+        if ("reach".equals(id)) {
+            lines.add("Reach: " + round1(ClientEvents.lastReach()));
+            return lines;
+        }
+        if ("itemcounter".equals(id)) {
+            ItemStack held = player.getHeldItem();
+            if (held == null) {
+                lines.add("Held: -");
+            } else {
+                lines.add("Held: " + strip(held.getDisplayName()) + " x" + held.stackSize);
+            }
+            return lines;
+        }
+        if ("waila".equals(id)) {
+            MovingObjectPosition hit = mc.objectMouseOver;
+            if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
+                BlockPos pos = hit.getBlockPos();
+                Block block = mc.theWorld.getBlockState(pos).getBlock();
+                lines.add("Looking at: " + block.getLocalizedName());
+            }
+            return lines;
+        }
+        if ("targetinfo".equals(id)) {
+            Entity target = mc.pointedEntity;
+            if (target == null && mc.objectMouseOver != null) {
+                target = mc.objectMouseOver.entityHit;
+            }
+            if (target != null) {
+                if (target instanceof EntityLivingBase) {
+                    EntityLivingBase living = (EntityLivingBase) target;
+                    lines.add(strip(living.getName()) + "  "
+                            + round1(living.getHealth()) + " HP");
+                } else {
+                    lines.add(strip(target.getName()));
+                }
+            }
+            return lines;
+        }
+        return lines;
+    }
+
+    private static void updateFps() {
         long now = System.currentTimeMillis();
-        if (this.fpsWindowStart == 0L) {
-            this.fpsWindowStart = now;
+        if (fpsWindowStart == 0L) {
+            fpsWindowStart = now;
         }
-        this.frames++;
-        long elapsed = now - this.fpsWindowStart;
+        frames++;
+        long elapsed = now - fpsWindowStart;
         if (elapsed >= 1000L) {
-            this.fps = Math.round(this.frames * 1000f / elapsed);
-            this.frames = 0;
-            this.fpsWindowStart = now;
+            fps = Math.round(frames * 1000f / elapsed);
+            frames = 0;
+            fpsWindowStart = now;
         }
     }
 
-    private static void drawLine(FontRenderer font, String text, int x, int y) {
-        TextRenderer.draw(font, text, x, y, 0xFFFFFFFF, true);
-    }
-
-    private static void drawRight(FontRenderer font, String text, int right, int y, int color) {
-        TextRenderer.draw(font, text, right - font.getStringWidth(text), y, color, true);
-    }
-
-    private int drawPotionEffects(Minecraft mc, FontRenderer font, int width, int y) {
-        for (PotionEffect effect : mc.thePlayer.getActivePotionEffects()) {
-            Potion potion = Potion.potionTypes[effect.getPotionID()];
-            if (potion == null) {
-                continue;
-            }
-            int amplifier = effect.getAmplifier();
-            String name = potion.getName();
-            if (amplifier > 0) {
-                name = name + " " + (amplifier + 1);
-            }
-            int seconds = effect.getDuration() / 20;
-            String time = (seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + (seconds % 60);
-            drawRight(font, name + " " + time, width - 4, y, 0xFFFFFFFF);
-            y += 10;
-        }
-        return y;
-    }
-
-    private void drawArmor(Minecraft mc, FontRenderer font, int width, int y) {
-        ItemStack[] armor = mc.thePlayer.inventory.armorInventory;
-        for (int i = armor.length - 1; i >= 0; i--) {
-            ItemStack stack = armor[i];
-            if (stack == null) {
-                continue;
-            }
-            String text = stack.getDisplayName();
-            if (stack.isItemStackDamageable()) {
-                text = text + " " + (stack.getMaxDamage() - stack.getItemDamage());
-            }
-            drawRight(font, text, width - 4, y, 0xFFFFFFFF);
-            y += 10;
-        }
-    }
-
-    private String clock() {
+    private static String clock() {
         long second = System.currentTimeMillis() / 1000L;
-        if (second != this.clockSecond) {
-            this.clockSecond = second;
-            this.clockText = TIME_FORMAT.format(new Date());
+        if (second != clockSecond) {
+            clockSecond = second;
+            clockText = TIME_FORMAT.format(new Date());
         }
-        return this.clockText;
+        return clockText;
     }
 
     private static String ping(Minecraft mc) {
@@ -237,7 +569,8 @@ public final class HudOverlay {
     }
 
     private static String serverAddress(Minecraft mc) {
-        return mc.getCurrentServerData() == null ? "Singleplayer" : mc.getCurrentServerData().serverIP;
+        return mc.getCurrentServerData() == null
+                ? "Singleplayer" : mc.getCurrentServerData().serverIP;
     }
 
     private static String duration(long millis) {
@@ -251,58 +584,46 @@ public final class HudOverlay {
         return minutes + "m " + (seconds < 10 ? "0" : "") + seconds + "s";
     }
 
+    private static String clockDuration(long millis) {
+        long total = millis / 1000L;
+        long minutes = total / 60L;
+        long seconds = total % 60L;
+        long tenths = millis % 1000L / 100L;
+        return minutes + ":" + (seconds < 10 ? "0" : "") + seconds + "." + tenths;
+    }
+
+    private static String durationSeconds(long seconds) {
+        long minutes = seconds / 60L;
+        long rest = seconds % 60L;
+        return minutes + ":" + (rest < 10 ? "0" : "") + rest;
+    }
+
     private static String round1(float value) {
         return Float.toString(Math.round(value * 10f) / 10f);
     }
 
     /** Minecraft yaw: 0 = south, 90 = west, 180 = north, -90 = east. */
     private static String direction(float yaw) {
-        float wrapped = MathHelper.wrapAngleTo180_float(yaw);
-        String compass;
-        if (wrapped >= -45f && wrapped < 45f) {
-            compass = "S";
-        } else if (wrapped >= 45f && wrapped < 135f) {
-            compass = "W";
-        } else if (wrapped >= 135f || wrapped < -135f) {
-            compass = "N";
-        } else {
-            compass = "E";
-        }
-        String axis;
-        if (compass.equals("S")) {
-            axis = "+Z";
-        } else if (compass.equals("W")) {
-            axis = "-X";
-        } else if (compass.equals("N")) {
-            axis = "-Z";
-        } else {
-            axis = "+X";
-        }
-        return compass + " (" + axis + ")";
+        String[] names = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+        String[] axis = {"+Z", "-X +Z", "-X", "-X -Z", "-Z", "+X -Z", "+X", "+X +Z"};
+        float degrees = ((yaw % 360f) + 360f) % 360f;
+        int index = Math.round(degrees / 45f) % 8;
+        return names[index] + " (" + axis[index] + ")";
     }
 
-    private static void drawKeystrokes(FontRenderer font, ScaledResolution resolution) {
-        int box = 16;
-        int gap = 3;
-        int x = 4;
-        int bottom = resolution.getScaledHeight() - 6;
-        int spaceY = bottom - box;
-        int asdY = spaceY - gap - box;
-        int wY = asdY - gap - box;
-
-        drawKey(font, x + box + gap, wY, box, box, "W", Keyboard.isKeyDown(Keyboard.KEY_W));
-        drawKey(font, x, asdY, box, box, "A", Keyboard.isKeyDown(Keyboard.KEY_A));
-        drawKey(font, x + box + gap, asdY, box, box, "S", Keyboard.isKeyDown(Keyboard.KEY_S));
-        drawKey(font, x + 2 * (box + gap), asdY, box, box, "D", Keyboard.isKeyDown(Keyboard.KEY_D));
-        drawKey(font, x, spaceY, 3 * box + 2 * gap, box, "SPACE", Keyboard.isKeyDown(Keyboard.KEY_SPACE));
-    }
-
-    private static void drawKey(FontRenderer font, int x, int y, int width, int height,
-                                String label, boolean pressed) {
-        Draw.roundedRect(x, y, width, height, 3f, pressed ? 0xCCFFFFFF : 0x22FFFFFF);
-        int color = pressed ? 0xFF101014 : 0xFFE8E8E8;
-        int textWidth = font.getStringWidth(label);
-        TextRenderer.draw(font, label, x + (width - textWidth) / 2f, y + (height - 8) / 2f,
-                color, true);
+    private static String strip(String text) {
+        if (text == null) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\u00a7' && i + 1 < text.length()) {
+                i++;
+                continue;
+            }
+            builder.append(c);
+        }
+        return builder.toString();
     }
 }

@@ -3,8 +3,10 @@ package com.kkclient.module;
 /**
  * A single toggleable KKclient module shown in the in-game mod menu.
  *
- * Most entries are UI previews for now; the ones implemented in
- * {@link com.kkclient.hud.HudOverlay} and {@link ModuleManager#tick} are live.
+ * Every module is connected to real code: HUD modules are drawn by
+ * {@link com.kkclient.hud.HudOverlay}, gameplay modules are applied by
+ * {@link com.kkclient.ClientEvents} and the mixins, and the cosmetic modules by
+ * {@link com.kkclient.cosmetic.Cosmetics}.
  */
 public final class Module {
 

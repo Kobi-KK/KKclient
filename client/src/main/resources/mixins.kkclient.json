@@ -5,10 +5,16 @@
   "compatibilityLevel": "JAVA_8",
   "refmap": "mixins.${modid}.refmap.json",
   "client": [
+    "MixinAbstractClientPlayer",
     "MixinEffectRenderer",
+    "MixinEntityRenderer",
     "MixinFontRenderer",
     "MixinGuiButton",
-    "MixinGuiMainMenu"
+    "MixinGuiIngame",
+    "MixinGuiMainMenu",
+    "MixinMovementInputFromOptions",
+    "MixinRenderGlobal",
+    "MixinWorld"
   ],
   "server": []
 }

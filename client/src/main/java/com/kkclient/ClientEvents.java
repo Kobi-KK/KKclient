@@ -1,5 +1,6 @@
 package com.kkclient;
 
+import com.kkclient.cosmetic.Cosmetics;
 import com.kkclient.gui.KKModMenu;
 import com.kkclient.module.ModuleManager;
 import com.kkclient.ui.KKButton;
@@ -7,7 +8,10 @@ import com.kkclient.ui.KKMainMenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.world.storage.WorldInfo;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
@@ -29,13 +33,17 @@ import java.util.Deque;
 public final class ClientEvents {
 
     private static final Deque<Long> CLICKS = new ArrayDeque<Long>();
+    private static final Deque<Long> RIGHT_CLICKS = new ArrayDeque<Long>();
     private static final int MODS_BUTTON_ID = 9001;
 
     private static int combo;
     private static long lastHit;
     private static float lastReach;
+    private static boolean sneakToggled;
 
     private boolean rightShiftDown;
+    private boolean sneakKeyDown;
+    private boolean copyKeyDown;
     private float savedGamma = Float.NaN;
 
     private int fontHookTicks;
@@ -61,6 +69,21 @@ public final class ClientEvents {
         }
         this.rightShiftDown = down;
 
+        // Toggle Sneak uses the player's actual sneak key, so it keeps working
+        // when the key is rebound. The Mixin applies the held state.
+        int sneakKey = mc.gameSettings.keyBindSneak.getKeyCode();
+        boolean sneakDown = sneakKey > 0 && Keyboard.isKeyDown(sneakKey);
+        if (sneakDown && !this.sneakKeyDown && mc.currentScreen == null
+                && ModuleManager.isEnabled("togglesneak")) {
+            sneakToggled = !sneakToggled;
+        }
+        this.sneakKeyDown = sneakDown;
+        if (!ModuleManager.isEnabled("togglesneak")) {
+            sneakToggled = false;
+        }
+
+        Cosmetics.tick();
+
         // One-shot diagnostic: it tells support whether the font mixin really
         // applied in the running game.
         if (!FontHook.reported && mc.thePlayer != null && ++this.fontHookTicks >= 40) {
@@ -78,8 +101,33 @@ public final class ClientEvents {
         }
 
         if (mc.thePlayer == null || mc.theWorld == null) {
+            this.copyKeyDown = false;
             return;
         }
+
+        boolean copyDown = Keyboard.isKeyDown(Keyboard.KEY_K);
+        if (copyDown && !this.copyKeyDown && mc.currentScreen == null
+                && ModuleManager.isEnabled("copycoords")) {
+            String coordinates = floor(mc.thePlayer.posX) + " "
+                    + floor(mc.thePlayer.posY) + " " + floor(mc.thePlayer.posZ);
+            GuiScreen.setClipboardString(coordinates);
+            mc.ingameGUI.getChatGUI().printChatMessage(new ChatComponentText(
+                    "[KKclient] Copied " + coordinates));
+        }
+        this.copyKeyDown = copyDown;
+
+        if (ModuleManager.isEnabled("weatherchanger")) {
+            WorldInfo info = mc.theWorld.getWorldInfo();
+            if (info.isRaining()) {
+                info.setRaining(false);
+            }
+            if (info.isThundering()) {
+                info.setThundering(false);
+            }
+            mc.theWorld.setRainStrength(0f);
+            mc.theWorld.setThunderStrength(0f);
+        }
+
         if (ModuleManager.isEnabled("togglesprint")
                 && mc.currentScreen == null
                 && !mc.thePlayer.isSneaking()
@@ -89,10 +137,24 @@ public final class ClientEvents {
         }
     }
 
+    /** True while Toggle Sneak is holding the player in sneak mode. */
+    public static boolean toggleSneakActive() {
+        return sneakToggled;
+    }
+
+    private static int floor(double value) {
+        int truncated = (int) value;
+        return value < (double) truncated ? truncated - 1 : truncated;
+    }
+
     @SubscribeEvent
     public void onMouseInput(InputEvent.MouseInputEvent event) {
-        if (Mouse.getEventButton() == 0 && Mouse.getEventButtonState()) {
-            CLICKS.addLast(Long.valueOf(System.currentTimeMillis()));
+        if (Mouse.getEventButtonState()) {
+            if (Mouse.getEventButton() == 0) {
+                CLICKS.addLast(Long.valueOf(System.currentTimeMillis()));
+            } else if (Mouse.getEventButton() == 1) {
+                RIGHT_CLICKS.addLast(Long.valueOf(System.currentTimeMillis()));
+            }
         }
     }
 
@@ -123,6 +185,9 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onFov(EntityViewRenderEvent.FOVModifier event) {
         Minecraft mc = Minecraft.getMinecraft();
+        if (ModuleManager.isEnabled("fovchanger")) {
+            event.setFOV(event.getFOV() * 1.25f);
+        }
         if (ModuleManager.isEnabled("zoom") && mc.currentScreen == null
                 && Keyboard.isKeyDown(Keyboard.KEY_C)) {
             event.setFOV(event.getFOV() * 0.30f);
@@ -156,11 +221,20 @@ public final class ClientEvents {
 
     /** Left clicks in the last second, used by the CPS HUD. */
     public static int clicksPerSecond() {
+        return countClicks(CLICKS);
+    }
+
+    /** Right clicks in the last second, used by the CPS HUD. */
+    public static int rightClicksPerSecond() {
+        return countClicks(RIGHT_CLICKS);
+    }
+
+    private static int countClicks(Deque<Long> clicks) {
         long cutoff = System.currentTimeMillis() - 1000L;
-        while (!CLICKS.isEmpty() && CLICKS.peekFirst().longValue() < cutoff) {
-            CLICKS.removeFirst();
+        while (!clicks.isEmpty() && clicks.peekFirst().longValue() < cutoff) {
+            clicks.removeFirst();
         }
-        return CLICKS.size();
+        return clicks.size();
     }
 
     public static int combo() {

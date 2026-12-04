@@ -1,6 +1,7 @@
 package com.kkclient.ui;
 
 import com.kkclient.KKClient;
+import com.kkclient.cosmetic.Cosmetics;
 import com.kkclient.gui.KKModMenu;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMultiplayer;
@@ -43,6 +44,21 @@ public class KKMainMenu extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawBackground();
+
+        // 3D player skin on the left, drawn from the real player model so the
+        // hat, jacket and sleeve layers show. The rest of the title screen is
+        // untouched.
+        if (this.width >= 380) {
+            // Keep the model clear of the centred buttons on small windows by
+            // capping its size against the screen width as well as height.
+            float skinX = this.width * 0.12f;
+            float skinFeet = this.height * 0.82f;
+            float skinScale = Math.min(this.height * 0.29f, this.width * 0.145f);
+            Draw.roundedRect(skinX - skinScale * 0.32f, skinFeet - 3f,
+                    skinScale * 0.64f, 6f, 3f, 0x33000000);
+            SkinPreview.draw(this.mc, skinX, skinFeet, skinScale,
+                    Cosmetics.previewSkin());
+        }
 
         float cx = this.width / 2f;
         float logoY = (float) (this.height * 0.30f);

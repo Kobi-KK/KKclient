@@ -1,13 +1,18 @@
 package com.kkclient;
 
+import com.kkclient.cosmetic.Cosmetics;
+import com.kkclient.hud.HudLayout;
 import com.kkclient.hud.HudOverlay;
 import com.kkclient.hud.MotionBlur;
 import com.kkclient.module.ModuleManager;
+import net.minecraft.client.Minecraft;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import org.apache.logging.log4j.Logger;
+
+import java.io.File;
 
 /**
  * KKclient entry point.
@@ -27,7 +32,7 @@ public class KKClient {
 
     public static final String MODID = "kkclient";
     public static final String NAME = "KKclient";
-    public static final String VERSION = "0.8.0";
+    public static final String VERSION = "0.9.0";
 
     private static Logger logger;
 
@@ -35,6 +40,12 @@ public class KKClient {
     public void preInit(FMLPreInitializationEvent event) {
         logger = event.getModLog();
         ModuleManager.load(event.getModConfigurationDirectory());
+        HudLayout.load(event.getModConfigurationDirectory());
+        File gameDir = event.getModConfigurationDirectory().getParentFile();
+        if (gameDir == null) {
+            gameDir = Minecraft.getMinecraft().mcDataDir;
+        }
+        Cosmetics.init(gameDir);
         MinecraftForge.EVENT_BUS.register(new ClientEvents());
         MinecraftForge.EVENT_BUS.register(new HudOverlay());
         MinecraftForge.EVENT_BUS.register(new MotionBlur());
