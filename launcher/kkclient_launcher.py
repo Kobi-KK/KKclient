@@ -501,7 +501,8 @@ def install_client_mod(game_dir, channel, log, progress_cb=None):
         sha = entry.get("sha256")
         log(f"KKclient {version} ({channel}) available")
 
-        if installed_ver == version and jar_path and os.path.exists(jar_path):
+        if (installed_ver == version and jar_path and os.path.exists(jar_path)
+                and (not sha or sha256_file(jar_path).lower() == sha.lower())):
             log(f"KKclient {version} already installed")
         else:
             if progress_cb:
