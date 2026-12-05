@@ -48,7 +48,7 @@ it uses the real player model, so the hat, jacket and sleeve layers are visible.
 Every module in the menu is connected to real code. There are no placeholder
 toggles.
 
-The v0.10.0 menu has **67 modules** in seven categories:
+The v0.10.1 menu has **67 modules** in seven categories:
 
 HUD (33): Watermark, FPS, CPS (left / right), Speed, Coordinates (X/Y/Z + biome +
 dimension), Direction, Clock, Memory, Ping, Saturation, PvP Info, Server
@@ -113,9 +113,13 @@ The custom skin and cape are client-side cosmetics: other players keep seeing
 your normal Mojang skin. That is what the vanilla server allows without
 changing your Mojang account.
 
-**FPS Boost** is a one-click low-end preset: 4 chunk render distance, no new
-particles, no clouds, no entity shadows and fast lighting. It restores your old
-video settings when disabled.
+**FPS Boost** is an extreme one-click low-end preset: 2 chunk render
+distance, no particles, no sky/clouds/world border, no rain or thunder, no
+entity shadows, no view bobbing, no smooth camera, VSync off, a 260 FPS cap,
+VBOs on and fast lighting. It also distance-culls entities (players 48 blocks,
+bosses 96, other entities 20, items 16) and tile entities (20), so the client
+skips draw calls that vanilla still makes inside the fog. It restores every
+changed video setting when disabled.
 
 **Motion Blur** uses two real framebuffers and blends the previous accumulated
 frame over the new one (the same ping-pong technique FrostClient uses for

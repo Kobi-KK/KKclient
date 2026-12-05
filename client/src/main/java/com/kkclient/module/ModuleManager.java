@@ -138,7 +138,7 @@ public final class ModuleManager {
         add("antiblind", "Anti Blind", "Removes blindness and nausea from your screen.", CAT_RENDER, false);
 
         // ------------------------------------------------------------ Performance
-        add("fpsboost", "FPS Boost", "Low-end preset: 4 chunks, no new particles, clouds, shadows or fancy light.", CAT_PERFORMANCE, false);
+        add("fpsboost", "FPS Boost", "Extreme low-end preset: 2 chunks, no particles/sky/clouds/weather, entity + tile-entity culling, no shadows, VSync off, VBO on.", CAT_PERFORMANCE, false);
         add("motionblur", "Motion Blur", "Smooth frame trails. Costs some GPU time.", CAT_PERFORMANCE, false);
         add("fullbright", "Full Bright", "Removes darkness without using night vision.", CAT_PERFORMANCE, false);
         add("fogcustomizer", "Fog Customizer", "Removes distance fog for a clearer view.", CAT_PERFORMANCE, false);

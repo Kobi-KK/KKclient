@@ -11,6 +11,7 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -64,6 +65,12 @@ public final class ClientEvents {
     private int savedRenderDistance;
     private boolean savedFancyGraphics;
     private boolean savedEntityShadows;
+    private boolean savedViewBobbing;
+    private boolean savedAnaglyph;
+    private boolean savedVsync;
+    private int savedFramerate;
+    private boolean savedUseVbo;
+    private boolean savedSmoothCamera;
 
     private float savedStepHeight = -1f;
     private long lastRespawn;
@@ -457,44 +464,92 @@ public final class ClientEvents {
     /**
      * One-click low-end preset. Saves the player's video settings the first
      * time it is enabled and restores them when it is switched off.
+     *
+     * <p>Everything here is a real 1.8.9 setting: tiny render distance, all
+     * particles off, no clouds, no bobbing, no fancy graphics, no shadows, no
+     * VSync, a high frame cap and VBOs on. Render mixins remove the sky dome,
+     * world border and particle layers, the weather strength is pinned to
+     * zero, and entity/tile-entity draw calls are distance-culled by
+     * {@link FpsBoost}. Together this removes the bulk of the per-frame work
+     * on very weak CPUs/GPUs instead of only lowering a few sliders.</p>
      */
     private void updateFpsBoost(Minecraft mc) {
         boolean enabled = ModuleManager.isEnabled("fpsboost")
                 && mc.theWorld != null && mc.renderGlobal != null;
-        if (enabled && !this.fpsBoostApplied) {
-            this.savedParticles = mc.gameSettings.particleSetting;
-            this.savedClouds = mc.gameSettings.clouds;
-            this.savedAmbientOcclusion = mc.gameSettings.ambientOcclusion;
-            this.savedRenderDistance = mc.gameSettings.renderDistanceChunks;
-            this.savedFancyGraphics = mc.gameSettings.fancyGraphics;
-            this.savedEntityShadows = mc.gameSettings.entityShadows;
 
-            mc.gameSettings.particleSetting = 2;
-            mc.gameSettings.clouds = 0;
-            mc.gameSettings.ambientOcclusion = 0;
-            mc.gameSettings.fancyGraphics = false;
-            mc.gameSettings.entityShadows = false;
-            if (this.savedRenderDistance > 4) {
-                mc.gameSettings.renderDistanceChunks = 4;
-            }
+        if (enabled && !this.fpsBoostApplied) {
+            GameSettings gs = mc.gameSettings;
+            this.savedParticles = gs.particleSetting;
+            this.savedClouds = gs.clouds;
+            this.savedAmbientOcclusion = gs.ambientOcclusion;
+            this.savedRenderDistance = gs.renderDistanceChunks;
+            this.savedFancyGraphics = gs.fancyGraphics;
+            this.savedEntityShadows = gs.entityShadows;
+            this.savedViewBobbing = gs.viewBobbing;
+            this.savedAnaglyph = gs.anaglyph;
+            this.savedVsync = gs.enableVsync;
+            this.savedFramerate = gs.limitFramerate;
+            this.savedUseVbo = gs.useVbo;
+            this.savedSmoothCamera = gs.smoothCamera;
+
+            gs.particleSetting = 2;
+            gs.clouds = 0;
+            gs.ambientOcclusion = 0;
+            gs.fancyGraphics = false;
+            gs.entityShadows = false;
+            gs.viewBobbing = false;
+            gs.anaglyph = false;
+            gs.enableVsync = false;
+            gs.limitFramerate = 260;
+            gs.useVbo = true;
+            gs.smoothCamera = false;
+            gs.renderDistanceChunks = 2;
+
             this.fpsBoostApplied = true;
             try {
                 mc.renderGlobal.loadRenderers();
             } catch (RuntimeException ignored) {
                 // World may be changing; settings still apply to new chunks.
             }
+            try {
+                mc.effectRenderer.clearEffects(mc.theWorld);
+            } catch (RuntimeException ignored) {
+                // No effect renderer yet (world loading).
+            }
         } else if (!enabled && this.fpsBoostApplied) {
-            mc.gameSettings.particleSetting = this.savedParticles;
-            mc.gameSettings.clouds = this.savedClouds;
-            mc.gameSettings.ambientOcclusion = this.savedAmbientOcclusion;
-            mc.gameSettings.renderDistanceChunks = this.savedRenderDistance;
-            mc.gameSettings.fancyGraphics = this.savedFancyGraphics;
-            mc.gameSettings.entityShadows = this.savedEntityShadows;
+            GameSettings gs = mc.gameSettings;
+            gs.particleSetting = this.savedParticles;
+            gs.clouds = this.savedClouds;
+            gs.ambientOcclusion = this.savedAmbientOcclusion;
+            gs.renderDistanceChunks = this.savedRenderDistance;
+            gs.fancyGraphics = this.savedFancyGraphics;
+            gs.entityShadows = this.savedEntityShadows;
+            gs.viewBobbing = this.savedViewBobbing;
+            gs.anaglyph = this.savedAnaglyph;
+            gs.enableVsync = this.savedVsync;
+            gs.limitFramerate = this.savedFramerate;
+            gs.useVbo = this.savedUseVbo;
+            gs.smoothCamera = this.savedSmoothCamera;
             this.fpsBoostApplied = false;
             try {
                 mc.renderGlobal.loadRenderers();
             } catch (RuntimeException ignored) {
                 // Ignore.
+            }
+        }
+
+        if (enabled) {
+            // Rain and thunder are composited every frame. Zeroing the client
+            // strengths removes the overlay, sound and darkening without
+            // changing the server's real weather or the saved world info.
+            mc.theWorld.setRainStrength(0f);
+            mc.theWorld.setThunderStrength(0f);
+
+            // A few mods bypass EffectRenderer.addEffect. Sweep leftover
+            // effects periodically so they cannot pile up again.
+            if (mc.effectRenderer != null
+                    && (mc.theWorld.getTotalWorldTime() & 63L) == 0L) {
+                mc.effectRenderer.clearEffects(mc.theWorld);
             }
         }
     }
