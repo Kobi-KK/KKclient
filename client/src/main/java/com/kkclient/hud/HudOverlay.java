@@ -596,9 +596,9 @@ public final class HudOverlay {
                 lines.add("State: Sprinting");
             } else if (player.isSneaking()) {
                 lines.add("State: Sneaking");
-            } else if (player.movementInput != null
-                    && (player.movementInput.moveForward != 0f
-                    || player.movementInput.moveStrafe != 0f)) {
+            } else if (mc.thePlayer != null && mc.thePlayer.movementInput != null
+                    && (mc.thePlayer.movementInput.moveForward != 0f
+                    || mc.thePlayer.movementInput.moveStrafe != 0f)) {
                 lines.add("State: Walking");
             } else {
                 lines.add("State: Idle");
