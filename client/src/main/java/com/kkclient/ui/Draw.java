@@ -236,4 +236,43 @@ public final class Draw {
         }
         lineLoop(xs, ys, color, width);
     }
+
+    /**
+     * Draws a tiny pixel-art icon from rows of '#' (filled) and '.' (empty).
+     * All pixels are emitted inside one GL begin/end, which keeps the mod menu
+     * cheap even though every card has its own icon.
+     */
+    public static void pixelArt(String[] rows, float x, float y, float size, int color) {
+        if (rows == null || rows.length == 0) {
+            return;
+        }
+        int height = rows.length;
+        int width = 0;
+        for (String row : rows) {
+            width = Math.max(width, row.length());
+        }
+        if (width == 0 || size <= 0f) {
+            return;
+        }
+        float pixel = size / Math.max(width, height);
+        beginShape();
+        setColor(color);
+        GL11.glBegin(GL11.GL_QUADS);
+        for (int row = 0; row < height; row++) {
+            String line = rows[row];
+            for (int col = 0; col < line.length(); col++) {
+                if (line.charAt(col) == '.') {
+                    continue;
+                }
+                float px = x + col * pixel;
+                float py = y + row * pixel;
+                GL11.glVertex2f(px, py);
+                GL11.glVertex2f(px + pixel, py);
+                GL11.glVertex2f(px + pixel, py + pixel);
+                GL11.glVertex2f(px, py + pixel);
+            }
+        }
+        GL11.glEnd();
+        endShape();
+    }
 }

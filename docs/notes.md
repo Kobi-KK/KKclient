@@ -24,9 +24,17 @@ So KKclient is a Forge mod jar that is loaded by the Forge profile the launcher 
 ## Mod menu
 
 Press **Right Shift** in game (or click **MODS** on the title screen / pause menu)
-to open the KKclient mod menu. It is a Lunar-style card grid with ALL / HUD / PvP /
-PERF / UTIL / COSM tabs, a search box and a green/red ENABLED/DISABLED bar on
-every card. Click a card to toggle that module. Toggles are saved to
+to open the KKclient mod menu. A left sidebar switches between ALL / HUD / PVP /
+MOVE / RENDER / PERF / UTIL / COSM, the header owns the live search box, and the
+content area is a responsive card grid that re-flows as the window or GUI scale
+changes.
+
+Every card shows an original 8x8 pixel-art icon, the module name, a short
+description, its category tag and an animated toggle switch. Icons are drawn
+procedurally from character grids (`ModuleIcons`), so there are no third-party
+assets and they stay sharp at any scale. Click anywhere on a card to toggle that
+module. The footer shows the module count, the KKclient version and the **HUD**
+and **SKIN** buttons. Toggles are saved to
 `config/kkclient-modules.properties`.
 
 The title screen is intentionally minimal: **PLAY**, **MULTIPLAYER**, **QUIT**,
@@ -40,22 +48,35 @@ it uses the real player model, so the hat, jacket and sleeve layers are visible.
 Every module in the menu is connected to real code. There are no placeholder
 toggles.
 
-HUD: Watermark, FPS, CPS (left / right), Speed, Coordinates (X/Y/Z + biome +
+The v0.10.0 menu has **67 modules** in seven categories:
+
+HUD (33): Watermark, FPS, CPS (left / right), Speed, Coordinates (X/Y/Z + biome +
 dimension), Direction, Clock, Memory, Ping, Saturation, PvP Info, Server
 Address, Playtime, Day Counter, Key Strokes (WASD, LMB/RMB, space), Potion
 Effects, Armor Status, Scoreboard, Combo Counter, Reach Display, Item Counter,
-Stopwatch, WAILA, Target Info and a custom Crosshair.
+Stopwatch, WAILA, Target Info, Crosshair, Biome, Health, Hunger, XP Level,
+Entity Count, Nether Coords, Active Modules and Sprint State.
 
-PvP: Toggle Sprint, Toggle Sneak, Hurt Cam, Block Outline, Snaplook (**hold X**).
+PvP (5): Hurt Cam, Block Outline, Snaplook (**hold X**), Auto Sword (switches to
+the strongest sword in your hotbar when you attack) and Keep Sprint.
 
-Performance: FPS Boost, Motion Blur, Full Bright, Fog Customizer, Particle
+Movement (8): Toggle Sprint, Toggle Sneak, Safe Walk (stops at block edges),
+Auto Walk, Bunny Hop, Parkour (jumps at block edges), Step (one-block step
+height) and Instant Stop.
+
+Render (6): Player ESP, Tracers, Item ESP, TNT ESP, Breadcrumbs and Anti Blind
+(removes blindness and nausea).
+
+Performance (8): FPS Boost, Motion Blur, Full Bright, Fog Customizer, Particle
 Changer, Time Changer (locks the client-side time to noon on multiplayer
 servers), Weather Changer (clears rain and thunder), FOV Changer (+25% field of
 view).
 
-Utility: Zoom (**hold C**), Copy Coordinates (**press K**).
+Utility (5): Zoom (**hold C**), Copy Coordinates (**press K**), Auto Tool
+(switches to the best tool for the block you mine), Auto Respawn and Panic
+(turns every module off in one click).
 
-Cosmetics: Custom Skin and Custom Cape.
+Cosmetics (2): Custom Skin and Custom Cape.
 
 The vanilla sidebar is hidden while the Scoreboard HUD is enabled; the client
 draws its own clean scoreboard so it can be moved and scaled in the HUD editor.

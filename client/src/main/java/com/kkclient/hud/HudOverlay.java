@@ -50,7 +50,8 @@ public final class HudOverlay {
             "memory", "ping", "saturation", "pvpinfo", "serveraddress", "playtime",
             "daycounter", "keystrokes", "potioneffects", "armorstatus", "scoreboard",
             "combo", "reach", "itemcounter", "stopwatch", "waila", "targetinfo",
-            "crosshair"
+            "crosshair", "biome", "health", "hunger", "xplevel", "entitycount",
+            "nethercoords", "activemodules", "sprintstate"
     };
 
     private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm:ss");
@@ -531,6 +532,76 @@ public final class HudOverlay {
                 } else {
                     lines.add(strip(target.getName()));
                 }
+            }
+            return lines;
+        }
+        if ("biome".equals(id)) {
+            lines.add("Biome: " + mc.theWorld.getBiomeGenForCoords(
+                    new BlockPos(player.posX, player.posY, player.posZ)).biomeName);
+            return lines;
+        }
+        if ("health".equals(id)) {
+            lines.add("HP: " + round1(player.getHealth()) + " / " + round1(player.getMaxHealth()));
+            if (player.getAbsorptionAmount() > 0f) {
+                lines.add("Absorb: " + round1(player.getAbsorptionAmount()));
+            }
+            return lines;
+        }
+        if ("hunger".equals(id)) {
+            lines.add("Food: " + player.getFoodStats().getFoodLevel() + " / 20");
+            lines.add("Sat: " + round1(player.getFoodStats().getSaturationLevel()));
+            return lines;
+        }
+        if ("xplevel".equals(id)) {
+            lines.add("XP: " + player.experienceLevel
+                    + " (" + Math.round(player.experience * 100f) + "%)");
+            return lines;
+        }
+        if ("entitycount".equals(id)) {
+            lines.add("Entities: " + mc.theWorld.loadedEntityList.size());
+            lines.add("Players: " + mc.theWorld.playerEntities.size());
+            return lines;
+        }
+        if ("nethercoords".equals(id)) {
+            int x = MathHelper.floor_double(player.posX);
+            int z = MathHelper.floor_double(player.posZ);
+            if (mc.theWorld.provider.getDimensionId() == -1) {
+                lines.add("Overworld: " + (x * 8) + ", " + (z * 8));
+            } else {
+                lines.add("Nether: " + (x / 8) + ", " + (z / 8));
+            }
+            return lines;
+        }
+        if ("activemodules".equals(id)) {
+            int shown = 0;
+            int total = 0;
+            for (com.kkclient.module.Module module : ModuleManager.all()) {
+                if (!module.isEnabled()) {
+                    continue;
+                }
+                total++;
+                if (shown >= 8) {
+                    continue;
+                }
+                lines.add(module.getName());
+                shown++;
+            }
+            if (total > shown) {
+                lines.add("+" + (total - shown) + " more");
+            }
+            return lines;
+        }
+        if ("sprintstate".equals(id)) {
+            if (player.isSprinting()) {
+                lines.add("State: Sprinting");
+            } else if (player.isSneaking()) {
+                lines.add("State: Sneaking");
+            } else if (player.movementInput != null
+                    && (player.movementInput.moveForward != 0f
+                    || player.movementInput.moveStrafe != 0f)) {
+                lines.add("State: Walking");
+            } else {
+                lines.add("State: Idle");
             }
             return lines;
         }

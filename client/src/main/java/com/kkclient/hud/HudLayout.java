@@ -56,6 +56,15 @@ public final class HudLayout {
         def("playtime", 0.006f, 0.654f);
         def("daycounter", 0.006f, 0.696f);
         def("keystrokes", 0.006f, 0.720f);
+        // Second left column for the extra status HUDs.
+        def("biome", 0.200f, 0.010f);
+        def("health", 0.200f, 0.054f);
+        def("hunger", 0.200f, 0.098f);
+        def("xplevel", 0.200f, 0.142f);
+        def("entitycount", 0.200f, 0.186f);
+        def("nethercoords", 0.200f, 0.230f);
+        def("sprintstate", 0.200f, 0.274f);
+        def("activemodules", 0.200f, 0.500f);
         // Right column. The right edge is the anchor.
         def("potioneffects", 0.994f, 0.012f);
         def("armorstatus", 0.994f, 0.230f);

@@ -36,6 +36,8 @@ public final class ModuleManager {
     public static final String CAT_ALL = "All";
     public static final String CAT_HUD = "HUD";
     public static final String CAT_PVP = "PvP";
+    public static final String CAT_MOVEMENT = "Movement";
+    public static final String CAT_RENDER = "Render";
     public static final String CAT_PERFORMANCE = "Performance";
     public static final String CAT_UTILITY = "Utility";
     public static final String CAT_COSMETICS = "Cosmetics";
@@ -47,6 +49,8 @@ public final class ModuleManager {
         cats.add(CAT_ALL);
         cats.add(CAT_HUD);
         cats.add(CAT_PVP);
+        cats.add(CAT_MOVEMENT);
+        cats.add(CAT_RENDER);
         cats.add(CAT_PERFORMANCE);
         cats.add(CAT_UTILITY);
         cats.add(CAT_COSMETICS);
@@ -99,13 +103,39 @@ public final class ModuleManager {
         add("waila", "WAILA", "Shows what block you are looking at.", CAT_HUD, false);
         add("targetinfo", "Target Info", "Name and health of the entity you are looking at.", CAT_HUD, false);
         add("crosshair", "Crosshair", "Replaces the vanilla crosshair with a clean cross.", CAT_HUD, false);
+        add("biome", "Biome", "Name of the biome you are standing in.", CAT_HUD, false);
+        add("health", "Health", "Health, absorption and max health.", CAT_HUD, false);
+        add("hunger", "Hunger", "Food level and saturation.", CAT_HUD, false);
+        add("xplevel", "XP Level", "Experience level and progress bar.", CAT_HUD, false);
+        add("entitycount", "Entity Count", "Loaded entities and players around you.", CAT_HUD, false);
+        add("nethercoords", "Nether Coords", "Converts your coordinates between Overworld and Nether.", CAT_HUD, false);
+        add("activemodules", "Active Modules", "Compact list of the modules you have enabled.", CAT_HUD, false);
+        add("sprintstate", "Sprint State", "Shows whether you are sprinting, sneaking or walking.", CAT_HUD, false);
 
         // ------------------------------------------------------------------ PvP
-        add("togglesprint", "Toggle Sprint", "Keeps sprint on while moving forward.", CAT_PVP, false);
-        add("togglesneak", "Toggle Sneak", "Press the sneak key once to keep sneaking.", CAT_PVP, false);
         add("hurtcam", "Hurt Cam", "Removes the damage camera shake.", CAT_PVP, false);
         add("blockoutline", "Block Outline", "Hides the block selection outline.", CAT_PVP, false);
         add("snaplook", "Snaplook", "Hold X to look behind you.", CAT_PVP, false);
+        add("autosword", "Auto Sword", "Swaps to the strongest sword in your hotbar when you attack.", CAT_PVP, false);
+        add("keepsprint", "Keep Sprint", "Keeps your sprint after landing a hit.", CAT_PVP, false);
+
+        // ------------------------------------------------------------- Movement
+        add("togglesprint", "Toggle Sprint", "Keeps sprint on while moving forward.", CAT_MOVEMENT, false);
+        add("togglesneak", "Toggle Sneak", "Press the sneak key once to keep sneaking.", CAT_MOVEMENT, false);
+        add("safewalk", "Safe Walk", "Stops you before you walk off a block edge.", CAT_MOVEMENT, false);
+        add("autowalk", "Auto Walk", "Holds forward for you automatically.", CAT_MOVEMENT, false);
+        add("bunnyhop", "Bunny Hop", "Jumps automatically while you run.", CAT_MOVEMENT, false);
+        add("parkour", "Parkour", "Jumps for you at block edges while running forward.", CAT_MOVEMENT, false);
+        add("step", "Step", "Raises your step height to one full block.", CAT_MOVEMENT, false);
+        add("instantstop", "Instant Stop", "Removes leftover sliding when you stop moving.", CAT_MOVEMENT, false);
+
+        // --------------------------------------------------------------- Render
+        add("esp", "Player ESP", "Boxes around other players, visible through walls.", CAT_RENDER, false);
+        add("tracers", "Tracers", "Lines from your camera to other players.", CAT_RENDER, false);
+        add("itemesp", "Item ESP", "Boxes around dropped items.", CAT_RENDER, false);
+        add("tntesp", "TNT ESP", "Boxes around primed TNT.", CAT_RENDER, false);
+        add("breadcrumbs", "Breadcrumbs", "Draws a trail of where you have walked.", CAT_RENDER, false);
+        add("antiblind", "Anti Blind", "Removes blindness and nausea from your screen.", CAT_RENDER, false);
 
         // ------------------------------------------------------------ Performance
         add("fpsboost", "FPS Boost", "Low-end preset: 4 chunks, no new particles, clouds, shadows or fancy light.", CAT_PERFORMANCE, false);
@@ -120,6 +150,9 @@ public final class ModuleManager {
         // ---------------------------------------------------------------- Utility
         add("zoom", "Zoom", "Hold C to zoom in.", CAT_UTILITY, true);
         add("copycoords", "Copy Coordinates", "Press K to copy your X Y Z to the clipboard.", CAT_UTILITY, false);
+        add("autotool", "Auto Tool", "Swaps to the best tool for the block you are mining.", CAT_UTILITY, false);
+        add("autorespawn", "Auto Respawn", "Respawns instantly when the death screen would appear.", CAT_UTILITY, false);
+        add("panic", "Panic", "Turns every module off in one click.", CAT_UTILITY, false);
 
         // -------------------------------------------------------------- Cosmetics
         add("customskin", "Custom Skin", "Uses skin.png from the kkclient folder.", CAT_COSMETICS, true);
@@ -164,6 +197,20 @@ public final class ModuleManager {
         Module module = BY_ID.get(id);
         if (module != null) {
             setEnabled(id, !module.isEnabled());
+        }
+    }
+
+    /** Turns every module off in one save (used by Panic). */
+    public static void disableAll() {
+        boolean changed = false;
+        for (Module module : MODULES) {
+            if (module.isEnabled()) {
+                module.setEnabled(false);
+                changed = true;
+            }
+        }
+        if (changed) {
+            save();
         }
     }
 

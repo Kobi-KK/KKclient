@@ -10,12 +10,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Toggle Sneak.
+ * Toggle Sneak and movement modules.
  *
- * Vanilla fills {@link MovementInput} from the sneak key. At the end of that
- * method we keep sneak held and apply the same 0.3 walk speed multiplier
- * vanilla uses, but only when the key was not already down (otherwise it
- * would be applied twice).
+ * Vanilla fills {@link MovementInput} from the keys here, right before the
+ * player moves. Toggle Sneak keeps sneak held and applies the same 0.3 walk
+ * speed multiplier vanilla uses, but only when the key was not already down
+ * (otherwise it would be applied twice). The same point is used by Auto Walk
+ * and Safe Walk: applying them in the client tick instead would be overwritten
+ * by this method before the player ever moves.
  *
  * The fields are read through the public {@link MovementInput} superclass
  * instead of {@code @Shadow}: the mixin class is not a real subclass, but the
@@ -26,16 +28,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MixinMovementInputFromOptions {
 
     @Inject(method = "updatePlayerMoveState", at = @At("RETURN"))
-    private void kkclient$toggleSneak(CallbackInfo ci) {
-        if (!ModuleManager.isEnabled("togglesneak")
-                || !ClientEvents.toggleSneakActive()) {
-            return;
-        }
+    private void kkclient$movementInput(CallbackInfo ci) {
         MovementInput input = (MovementInput) (Object) this;
-        if (!input.sneak) {
-            input.moveStrafe *= 0.3f;
-            input.moveForward *= 0.3f;
+        if (ModuleManager.isEnabled("togglesneak")
+                && ClientEvents.toggleSneakActive()) {
+            if (!input.sneak) {
+                input.moveStrafe *= 0.3f;
+                input.moveForward *= 0.3f;
+            }
+            input.sneak = true;
         }
-        input.sneak = true;
+        ClientEvents.applyMovementInput(input);
     }
 }

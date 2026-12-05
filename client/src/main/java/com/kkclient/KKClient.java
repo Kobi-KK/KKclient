@@ -32,7 +32,7 @@ public class KKClient {
 
     public static final String MODID = "kkclient";
     public static final String NAME = "KKclient";
-    public static final String VERSION = "0.9.1";
+    public static final String VERSION = "0.10.0";
 
     private static Logger logger;
 
@@ -47,6 +47,7 @@ public class KKClient {
         }
         Cosmetics.init(gameDir);
         MinecraftForge.EVENT_BUS.register(new ClientEvents());
+        MinecraftForge.EVENT_BUS.register(new VisualEvents());
         MinecraftForge.EVENT_BUS.register(new HudOverlay());
         MinecraftForge.EVENT_BUS.register(new MotionBlur());
         logger.info("KKclient {} loaded", VERSION);

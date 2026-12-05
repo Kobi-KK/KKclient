@@ -5,12 +5,21 @@ import com.kkclient.gui.KKModMenu;
 import com.kkclient.module.ModuleManager;
 import com.kkclient.ui.KKButton;
 import com.kkclient.ui.KKMainMenu;
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
+import net.minecraft.potion.Potion;
+import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.MovementInput;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.storage.WorldInfo;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
@@ -55,6 +64,9 @@ public final class ClientEvents {
     private int savedRenderDistance;
     private boolean savedFancyGraphics;
     private boolean savedEntityShadows;
+
+    private float savedStepHeight = -1f;
+    private long lastRespawn;
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
@@ -104,6 +116,12 @@ public final class ClientEvents {
             this.copyKeyDown = false;
             return;
         }
+
+        updateAntiBlind(mc);
+        updateAutoRespawn(mc);
+        updateMovement(mc);
+        updateAutoTool(mc);
+        updatePanic(mc);
 
         boolean copyDown = Keyboard.isKeyDown(Keyboard.KEY_K);
         if (copyDown && !this.copyKeyDown && mc.currentScreen == null
@@ -167,6 +185,12 @@ public final class ClientEvents {
         }
         if (!(event.target instanceof EntityLivingBase)) {
             return;
+        }
+        if (ModuleManager.isEnabled("autosword")) {
+            int slot = bestSwordSlot(mc.thePlayer);
+            if (slot >= 0) {
+                mc.thePlayer.inventory.currentItem = slot;
+            }
         }
         combo++;
         lastHit = System.currentTimeMillis();
@@ -243,6 +267,158 @@ public final class ClientEvents {
 
     public static float lastReach() {
         return lastReach;
+    }
+
+    private void updateAntiBlind(Minecraft mc) {
+        if (ModuleManager.isEnabled("antiblind")) {
+            mc.thePlayer.removePotionEffect(Potion.confusion.id);
+            mc.thePlayer.removePotionEffect(Potion.blindness.id);
+        }
+    }
+
+    private void updateAutoRespawn(Minecraft mc) {
+        if (ModuleManager.isEnabled("autorespawn") && mc.thePlayer.getHealth() <= 0f
+                && System.currentTimeMillis() - lastRespawn > 1000L) {
+            lastRespawn = System.currentTimeMillis();
+            mc.thePlayer.respawnPlayer();
+        }
+    }
+
+    /**
+     * Called from the movement-input mixin after vanilla has read the keys and
+     * before the player moves, so Auto Walk and Safe Walk cannot be
+     * overwritten by {@code updatePlayerMoveState()}.
+     */
+    public static void applyMovementInput(MovementInput input) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
+            return;
+        }
+        if (ModuleManager.isEnabled("autowalk") && !input.sneak) {
+            input.moveForward = 1f;
+        }
+        if (ModuleManager.isEnabled("safewalk") && mc.thePlayer.onGround) {
+            float forward = input.moveForward;
+            float strafe = input.moveStrafe;
+            if (forward == 0f && strafe == 0f) {
+                return;
+            }
+            double yaw = Math.toRadians(mc.thePlayer.rotationYaw);
+            double dx = -Math.sin(yaw) * forward + Math.cos(yaw) * strafe;
+            double dz = Math.cos(yaw) * forward + Math.sin(yaw) * strafe;
+            double length = Math.sqrt(dx * dx + dz * dz);
+            if (length > 0.0001) {
+                dx /= length;
+                dz /= length;
+            }
+            double nextX = mc.thePlayer.posX + dx * 0.4;
+            double nextZ = mc.thePlayer.posZ + dz * 0.4;
+            if (mc.thePlayer.posY - Math.floor(mc.thePlayer.posY) < 0.12
+                    && mc.theWorld.isAirBlock(
+                    new BlockPos(nextX, mc.thePlayer.posY - 1.0, nextZ))) {
+                input.moveForward = 0f;
+                input.moveStrafe = 0f;
+                mc.thePlayer.motionX = 0.0;
+                mc.thePlayer.motionZ = 0.0;
+            }
+        }
+    }
+
+    private void updateMovement(Minecraft mc) {
+        EntityPlayerSP player = mc.thePlayer;
+        if (ModuleManager.isEnabled("step")) {
+            if (savedStepHeight < 0f) {
+                savedStepHeight = player.stepHeight;
+            }
+            player.stepHeight = 1.0f;
+        } else if (savedStepHeight >= 0f) {
+            player.stepHeight = savedStepHeight;
+            savedStepHeight = -1f;
+        }
+
+        if (mc.currentScreen != null) {
+            return;
+        }
+        if (ModuleManager.isEnabled("bunnyhop") && player.onGround
+                && (player.movementInput.moveForward != 0f
+                || player.movementInput.moveStrafe != 0f)) {
+            player.jump();
+        }
+        if (ModuleManager.isEnabled("parkour") && player.onGround
+                && player.movementInput.moveForward > 0f) {
+            double parkourYaw = Math.toRadians(player.rotationYaw);
+            double aheadX = player.posX - Math.sin(parkourYaw) * 0.35;
+            double aheadZ = player.posZ + Math.cos(parkourYaw) * 0.35;
+            BlockPos ahead = new BlockPos(aheadX, player.posY, aheadZ);
+            if (mc.theWorld.isAirBlock(ahead) && mc.theWorld.isAirBlock(ahead.down())) {
+                player.jump();
+            }
+        }
+        if (ModuleManager.isEnabled("instantstop") && player.onGround
+                && player.movementInput.moveForward == 0f
+                && player.movementInput.moveStrafe == 0f) {
+            player.motionX = 0.0;
+            player.motionZ = 0.0;
+        }
+        if (ModuleManager.isEnabled("keepsprint")
+                && System.currentTimeMillis() - lastHit < 150L
+                && !player.isSneaking()
+                && player.movementInput.moveForward > 0f) {
+            player.setSprinting(true);
+        }
+    }
+
+    private void updateAutoTool(Minecraft mc) {
+        if (!ModuleManager.isEnabled("autotool") || mc.currentScreen != null
+                || mc.objectMouseOver == null
+                || mc.objectMouseOver.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
+                || !mc.gameSettings.keyBindAttack.isKeyDown()) {
+            return;
+        }
+        Block block = mc.theWorld.getBlockState(
+                mc.objectMouseOver.getBlockPos()).getBlock();
+        EntityPlayerSP player = mc.thePlayer;
+        int bestSlot = -1;
+        float bestSpeed = 1.0f;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = player.inventory.mainInventory[slot];
+            if (stack == null) {
+                continue;
+            }
+            float speed = stack.getStrVsBlock(block);
+            if (speed > bestSpeed) {
+                bestSpeed = speed;
+                bestSlot = slot;
+            }
+        }
+        if (bestSlot >= 0 && player.inventory.currentItem != bestSlot) {
+            player.inventory.currentItem = bestSlot;
+        }
+    }
+
+    private void updatePanic(Minecraft mc) {
+        if (ModuleManager.isEnabled("panic")) {
+            ModuleManager.disableAll();
+            mc.ingameGUI.getChatGUI().printChatMessage(
+                    new ChatComponentText("[KKclient] Panic: every module is off"));
+        }
+    }
+
+    private static int bestSwordSlot(EntityPlayer player) {
+        int bestSlot = -1;
+        float bestDamage = 0f;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = player.inventory.mainInventory[slot];
+            if (stack == null || !(stack.getItem() instanceof ItemSword)) {
+                continue;
+            }
+            float damage = 4.0f + ((ItemSword) stack.getItem()).getDamageVsEntity();
+            if (damage > bestDamage) {
+                bestDamage = damage;
+                bestSlot = slot;
+            }
+        }
+        return bestSlot;
     }
 
     private void toggleModMenu(Minecraft mc) {
