@@ -33,6 +33,10 @@ public class KKModMenu extends GuiScreen {
     private static final int HEADER_HEIGHT = 42;
     private static final int SIDEBAR_ROW = 25;
     private static final int SIDEBAR_GAP = 3;
+    private static final int COMPACT_COLS = 4;
+    private static final int COMPACT_ROWS = 2;
+    private static final int TAB_HEIGHT = 17;
+    private static final int TAB_GAP = 3;
 
     private static final String[] SIDEBAR_LABELS = {
             "ALL", "HUD", "PVP", "MOVE", "RENDER", "PERF", "UTIL", "COSM"
@@ -81,7 +85,15 @@ public class KKModMenu extends GuiScreen {
         return (this.height - panelHeight()) / 2;
     }
 
+    /** Short windows use a two-row tab bar instead of the tall sidebar. */
+    private boolean compact() {
+        return panelHeight() < 300;
+    }
+
     private int sidebarWidth() {
+        if (compact()) {
+            return 0;
+        }
         return panelWidth() >= 520 ? 104 : 76;
     }
 
@@ -93,19 +105,42 @@ public class KKModMenu extends GuiScreen {
         return panelY() + HEADER_HEIGHT + 8;
     }
 
+    private int tabBarX() {
+        return panelX() + 8;
+    }
+
+    private int tabBarY() {
+        return panelY() + HEADER_HEIGHT + 6;
+    }
+
+    private int tabWidth() {
+        return Math.max(24, (panelWidth() - 16 - (COMPACT_COLS - 1) * TAB_GAP)
+                / COMPACT_COLS);
+    }
+
+    private int tabBarHeight() {
+        return COMPACT_ROWS * TAB_HEIGHT + (COMPACT_ROWS - 1) * TAB_GAP;
+    }
+
     private int gridX() {
-        return panelX() + sidebarWidth() + 8;
+        return compact() ? panelX() + 8 : panelX() + sidebarWidth() + 8;
     }
 
     private int gridY() {
-        return panelY() + HEADER_HEIGHT + 8;
+        return compact() ? tabBarY() + tabBarHeight() + 6
+                : panelY() + HEADER_HEIGHT + 8;
     }
 
     private int gridWidth() {
-        return panelWidth() - sidebarWidth() - 20;
+        return compact() ? panelWidth() - 16
+                : panelWidth() - sidebarWidth() - 20;
     }
 
     private int gridHeight() {
+        if (compact()) {
+            int bottom = panelY() + panelHeight() - FOOTER_HEIGHT - 4;
+            return Math.max(24, bottom - gridY());
+        }
         return panelHeight() - HEADER_HEIGHT - FOOTER_HEIGHT - 14;
     }
 
@@ -119,8 +154,10 @@ public class KKModMenu extends GuiScreen {
     }
 
     private int searchX() {
-        // Keep the field clear of the wordmark on narrow windows.
-        return Math.max(gridX(), panelX() + 136);
+        // Keep the field clear of the wordmark and the close button.
+        int preferred = panelX() + 136;
+        int limit = panelX() + panelWidth() - 100;
+        return Math.max(gridX(), Math.min(preferred, limit));
     }
 
     private int searchY() {
@@ -231,11 +268,13 @@ public class KKModMenu extends GuiScreen {
         Draw.regularPolygon(px + 22, py + 21, 8f, 6, 0xFFFFFFFF, 1.3f);
         Draw.circle(px + 22, py + 21, 2.4f, 0xFFFFFFFF, 12);
 
-        Draw.scaledText(this.fontRendererObj, "KKCLIENT", px + 36, py + 13,
-                0xFFFFFFFF, 1.15f);
-        TextRenderer.draw(this.fontRendererObj, "MODS",
-                px + 36 + (int) (this.fontRendererObj.getStringWidth("KKCLIENT") * 1.15f) + 8,
-                py + 16, 0xFF747680, true);
+        if (pw >= 300) {
+            Draw.scaledText(this.fontRendererObj, "KKCLIENT", px + 36, py + 13,
+                    0xFFFFFFFF, 1.15f);
+            TextRenderer.draw(this.fontRendererObj, "MODS",
+                    px + 36 + (int) (this.fontRendererObj.getStringWidth("KKCLIENT") * 1.15f) + 8,
+                    py + 16, 0xFF747680, true);
+        }
 
         if (showSearch()) {
             int sx = searchX();
@@ -271,6 +310,10 @@ public class KKModMenu extends GuiScreen {
     }
 
     private void drawSidebar(int px, int py, int mouseX, int mouseY) {
+        if (compact()) {
+            drawTabs(mouseX, mouseY);
+            return;
+        }
         Draw.rect(px + sidebarWidth(), py + HEADER_HEIGHT, 1,
                 panelHeight() - HEADER_HEIGHT - 1, 0x16FFFFFF);
         int x = sidebarX();
@@ -297,6 +340,57 @@ public class KKModMenu extends GuiScreen {
                     active ? 0xFFFFFFFF : (hovered ? 0xFFD4D5DC : 0xFF8E909A), true);
             y += SIDEBAR_ROW + SIDEBAR_GAP;
         }
+    }
+
+    /** Compact category bar used when the window is too short for the sidebar. */
+    private void drawTabs(int mouseX, int mouseY) {
+        int x0 = tabBarX();
+        int y0 = tabBarY();
+        int width = tabWidth();
+        for (int i = 0; i < SIDEBAR_LABELS.length; i++) {
+            int col = i % COMPACT_COLS;
+            int row = i / COMPACT_COLS;
+            int x = x0 + col * (width + TAB_GAP);
+            int y = y0 + row * (TAB_HEIGHT + TAB_GAP);
+            String value = SIDEBAR_CATEGORIES[i];
+            boolean active = value.equalsIgnoreCase(this.category);
+            boolean hovered = mouseX >= x && mouseX < x + width
+                    && mouseY >= y && mouseY < y + TAB_HEIGHT;
+            Draw.roundedRect(x, y, width, TAB_HEIGHT, 3.5f,
+                    active ? 0x28FFFFFF : hovered ? 0x14FFFFFF : 0x0CFFFFFF);
+            if (active) {
+                Draw.roundedRect(x + 3, y + TAB_HEIGHT - 2, width - 6, 2, 1f,
+                        accent(value));
+            }
+            ModuleIcons.draw(ModuleIcons.forCategory(value),
+                    x + 9f, y + TAB_HEIGHT / 2f, 9f,
+                    active ? accent(value) : 0xFF8E909A);
+            String label = fit(SIDEBAR_LABELS[i], width - 19);
+            TextRenderer.draw(this.fontRendererObj, label, x + 16f, y + 5f,
+                    active ? 0xFFFFFFFF : (hovered ? 0xFFD4D5DC : 0xFF9A9CA6), true);
+        }
+    }
+
+    /** Handles a click on the compact tab bar; false when the click missed. */
+    private boolean clickTab(int mouseX, int mouseY) {
+        int x0 = tabBarX();
+        int y0 = tabBarY();
+        int width = tabWidth();
+        for (int i = 0; i < SIDEBAR_CATEGORIES.length; i++) {
+            int col = i % COMPACT_COLS;
+            int row = i / COMPACT_COLS;
+            int x = x0 + col * (width + TAB_GAP);
+            int y = y0 + row * (TAB_HEIGHT + TAB_GAP);
+            if (mouseX >= x && mouseX < x + width
+                    && mouseY >= y && mouseY < y + TAB_HEIGHT) {
+                this.category = SIDEBAR_CATEGORIES[i];
+                this.scroll = 0;
+                this.search = "";
+                this.searchFocused = false;
+                return true;
+            }
+        }
+        return false;
     }
 
     private void drawGrid(int mouseX, int mouseY) {
@@ -553,18 +647,24 @@ public class KKModMenu extends GuiScreen {
             }
         }
 
-        int sx = sidebarX();
-        int sy = sidebarY();
-        int sw = sidebarWidth() - 16;
-        for (int i = 0; i < SIDEBAR_CATEGORIES.length; i++) {
-            int rowY = sy + i * (SIDEBAR_ROW + SIDEBAR_GAP);
-            if (mouseX >= sx && mouseX < sx + sw
-                    && mouseY >= rowY && mouseY < rowY + SIDEBAR_ROW) {
-                this.category = SIDEBAR_CATEGORIES[i];
-                this.scroll = 0;
-                this.search = "";
-                this.searchFocused = false;
+        if (compact()) {
+            if (clickTab(mouseX, mouseY)) {
                 return;
+            }
+        } else {
+            int sx = sidebarX();
+            int sy = sidebarY();
+            int sw = sidebarWidth() - 16;
+            for (int i = 0; i < SIDEBAR_CATEGORIES.length; i++) {
+                int rowY = sy + i * (SIDEBAR_ROW + SIDEBAR_GAP);
+                if (mouseX >= sx && mouseX < sx + sw
+                        && mouseY >= rowY && mouseY < rowY + SIDEBAR_ROW) {
+                    this.category = SIDEBAR_CATEGORIES[i];
+                    this.scroll = 0;
+                    this.search = "";
+                    this.searchFocused = false;
+                    return;
+                }
             }
         }
 
